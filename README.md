@@ -150,6 +150,70 @@ location = /amal { return 301 /amal/; }
   الطلبات بين الأجهزة؛ النسخة الحالية مُصمّمة لتعمل على استضافة ثابتة بلا خادم خلفي.
 - الأسعار بالدولار الأمريكي (USD) حسب الجدول المعتمد، والدفع يتم عند المعاينة عبر شام كاش أو الحوالات المحلية.
 
+
+---
+
+## ٩) قاعدة البيانات — Firebase Firestore
+
+المشروع متصل بـ **Firebase Firestore** (المشروع: `injaz-5a83f`) عبر وحدات ES من
+Google CDN، مع بقاء `localStorage` كبديلٍ أنيق عند تعذّر الاتصال.
+
+### التهيئة
+
+الإعدادات موجودة في `js/firebase.js` (وحدة ES مستقلة):
+
+```js
+import { initializeApp } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-app.js";
+import { getFirestore, collection, doc, setDoc, updateDoc, onSnapshot, query, orderBy, serverTimestamp } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-firestore.js";
+
+const firebaseConfig = { /* ... */ };
+const app = initializeApp(firebaseConfig);
+const db = getFirestore(app);
+```
+
+> **لماذا وحدة منفصلة؟** لو وُضعت الاستيرادات الثابتة داخل `js/app.js` مباشرةً،
+> فإن تعذّر الوصول إلى `gstatic.com` (انقطاع شبكة، حجب إقليمي، تعطّل CDN) يُسقِط السكربت
+> بالكامل فلا تعمل الواجهة ولا الطلبات — وهو ما يتعارض مع العمل دون إنترنت.
+> لذلك يُحمَّل جسر Firebase عند الطلب داخل `try/catch`، ويعمل التطبيق كاملاً بالتخزين المحلي عند فشله.
+
+### مجموعة `orders`
+
+| الحقل | النوع | ملاحظة |
+|---|---|---|
+| `id` | string | معرّف المستند = رقم الطلب `INJ-XXXX` |
+| `createdAt` | Timestamp | `serverTimestamp()` — توقيت الخادم |
+| `updatedAt` | Timestamp | `serverTimestamp()` عند كل تحديث حالة |
+| `serviceTitle / serviceId / categoryTitle` | string | بيانات الخدمة |
+| `basePrice / total / commission` | number | financials بالدولار |
+| `addons` | array | الإضافات المختارة |
+| `promoCode / promoLabel / promoDiscount / commissionRate` | string/number | مصدر الإحالة |
+| `name / university / telegram / details` | string | بيانات الطالب |
+| `payment / paymentLabel` | string | شام كاش أو حوالة محلية |
+| `status / statusNote / history` | string/array | حالة الطلب وسجلّ التغيّرات |
+
+### المزامنة اللحظية
+
+| المكان | السلوك |
+|---|---|
+| **إرسال الطلب** | `setDoc(doc(db,'orders',orderId), …)` مع `createdAt: serverTimestamp()` — ولا يتأثر إشعار تيليغرام. |
+| **لوحة الإدارة `/amal`** | `onSnapshot(query(collection('orders'), orderBy('createdAt','desc')))` — قائمة حيّة تتحدّث تلقائياً. |
+| **تغيير الحالة من الإدارة** | `updateDoc(doc(db,'orders',id), { status, history, updatedAt })` — وتنعكس فوراً في شاشة الطالب. |
+| **صفحة تتبّع الطلب** | `onSnapshot(doc(db,'orders',orderId))` — يتقدّم سلّم الخطوات لحظياً دون تحديث الصفحة. |
+| **بديل دون اتصال** | `localStorage` يحفظ كل شيء محلياً؛ عند فشل المزامنة تظهر رسالة صريحة، وتُرسل الطلبات المعلّقة تلقائياً عند عودة الاتصال. |
+
+### قواعد الأمان
+
+الملف `firestore.rules` جاهز للنشر. **قبل النشر الفعلي** شُدّد القواعد
+(مثلاً بارتباطها بمعرّFirebase Authentication بدل القراءة المفتوحة).
+
+```bash
+firebase deploy --only firestore:rules
+```
+
+### تغيير المشروع
+
+عدّل `firebaseConfig` داخل `js/firebase.js` فقط — لا حاجة لتعديل أي سطر آخر في التطبيق.
+
 ---
 
 <div align="center">

@@ -110,13 +110,26 @@ const esc = (s='') => String(s).replace(/[&<>"']/g, c => (
 ));
 const money = (n) => CONFIG.CURRENCY + (Math.round(Number(n||0)*100)/100).toLocaleString('en-US');
 const nowISO = () => new Date().toISOString();
+/* يحوّل أي طابع زمني (ISO / Date / Firestore Timestamp) إلى Date */
+const toDate = (v) => {
+  if(v === null || v === undefined || v === '') return null;
+  if(typeof v.toDate === 'function'){ try { return v.toDate(); } catch(e){} }
+  if(v instanceof Date) return isNaN(v.getTime()) ? null : v;
+  if(typeof v === 'object' && typeof v.seconds === 'number') return new Date(v.seconds * 1000);
+  const d = new Date(v);
+  return isNaN(d.getTime()) ? null : d;
+};
 const fmtDate = (iso) => {
-  try { return new Date(iso).toLocaleDateString('ar-EG',{ year:'numeric', month:'long', day:'numeric' }); }
-  catch(e){ return iso; }
+  const d = toDate(iso);
+  if(!d) return '—';
+  try { return d.toLocaleDateString('ar-EG',{ year:'numeric', month:'long', day:'numeric' }); }
+  catch(e){ return d.toLocaleDateString(); }
 };
 const fmtDateTime = (iso) => {
-  try { return new Date(iso).toLocaleString('ar-EG',{ dateStyle:'medium', timeStyle:'short' }); }
-  catch(e){ return iso; }
+  const d = toDate(iso);
+  if(!d) return '—';
+  try { return d.toLocaleString('ar-EG',{ dateStyle:'medium', timeStyle:'short' }); }
+  catch(e){ return d.toLocaleString(); }
 };
 const normCode = (s='') => String(s||'').trim().toUpperCase().replace(/\s+/g,'');
 
@@ -178,8 +191,9 @@ function saveConfig(patch){
   CONFIG_STATE = Object.assign({}, CONFIG_STATE, patch);
   lsSet(LS.config, CONFIG_STATE);
 }
-const getOrders   = () => lsGet(LS.orders, []) || [];
-const setOrders   = (list) => lsSet(LS.orders, list);
+const loadLocalOrders = () => lsGet(LS.orders, []) || [];
+const getOrders   = () => state.orders.length ? state.orders : loadLocalOrders();
+const setOrders   = (list) => { state.orders = list; lsSet(LS.orders, list); };
 const findPromo   = (code) => CONFIG_STATE.promos.find(p => normCode(p.code) === normCode(code)) || null;
 const getService  = (id) => SERVICES.find(s => s.id === id) || null;
 const getCategory = (id) => CATEGORIES.find(c => c.id === id) || null;
@@ -190,8 +204,194 @@ const getCategory = (id) => CATEGORIES.find(c => c.id === id) || null;
 const state = {
   route: 'services',
   category: 'dev',
-  order: { service:null, addons:new Set(), promo:null, total:0 }
+  order: { service:null, addons:new Set(), promo:null, total:0 },
+  fb: null,            // جسر Firebase (null = غير متاح، يعمل التطبيق محلياً)
+  fbReady: false,      // هل اكتمل تهيئة Firebase؟
+  cloudOnline: false,  // هل تصل تحديثات Firestore لحظياً؟
+  orders: [],          // الطلبات المدمجة (سحابة + محلية)
+  adminUnsub: null,    // إلغاء الاشتراك في قائمة الطلبات (لوحة الإدارة)
+  trackUnsub: null,    // إلغاء الاشتراك في تتبّع طلب واحد
+  trackId: null        // رقم الطلب المعروض حالياً في صفحة التتبّع
 };
+
+/* ---------------------------------------------------------------
+   5.5) مزامنة Firebase Firestore — سحابة لحظية + بديل محلي
+   --------------------------------------------------------------- */
+const FB_MODULE = './firebase.js';
+
+/* تهيئة Firebase عبر وحدة ES مستقلة — الفشل هنا لا يوقف التطبيق */
+async function initFirebase(){
+  if(state.fb) return state.fb;
+  try{
+    const mod = await import(FB_MODULE);
+    state.fb = mod;
+    state.fbReady = true;
+    return mod;
+  }catch(e){
+    console.warn('[INJAZ] تعذّر تحميل Firebase — يعمل التطبيق بالتخزين المحلي فقط.', e);
+    state.fb = null;
+    state.fbReady = false;
+    return null;
+  }
+}
+
+/* بيانات الطلب كما تُخزَّن في Firestore */
+function firestorePayload(order, isNew){
+  const fb = state.fb;
+  const payload = {
+    id: order.id,
+    serviceId: order.serviceId,
+    serviceTitle: order.serviceTitle,
+    categoryId: order.categoryId,
+    categoryTitle: order.categoryTitle,
+    basePrice: order.basePrice,
+    deliveryTime: order.deliveryTime,
+    addons: order.addons || [],
+    promoCode: order.promoCode || null,
+    promoLabel: order.promoLabel || null,
+    promoDiscount: order.promoDiscount || 0,
+    commissionRate: order.commissionRate || 0,
+    commission: order.commission || 0,
+    total: order.total,
+    name: order.name,
+    university: order.university,
+    telegram: order.telegram,
+    details: order.details,
+    payment: order.payment,
+    paymentLabel: order.paymentLabel,
+    status: order.status,
+    statusNote: order.statusNote || '',
+    history: order.history || [],
+    updatedAt: fb ? fb.serverTimestamp() : null
+  };
+  if(isNew) payload.createdAt = fb ? fb.serverTimestamp() : order.createdAt;
+  return payload;
+}
+
+/* حفظ طلب جديد في مجموعة orders بمعرّفه INJ-XXXX */
+async function saveOrderToCloud(order){
+  const fb = state.fb;
+  if(!fb) return { ok:false, reason:'no-firebase' };
+  try{
+    await Promise.race([
+      fb.setDoc(fb.doc(fb.db, fb.ORDERS, order.id), firestorePayload(order, true)),
+      new Promise((_, rej)=> setTimeout(()=> rej(new Error('timeout')), 6000))
+    ]);
+    state.cloudOnline = true;
+    return { ok:true };
+  }catch(e){
+    console.warn('[INJAZ] تعذّرت مزامنة الطلب مع Firestore.', e);
+    return { ok:false, reason:String((e && e.message) || e) };
+  }
+}
+
+/* تحديث حالة طلب في Firestore */
+async function updateOrderInCloud(order){
+  const fb = state.fb;
+  if(!fb) return { ok:false, reason:'no-firebase' };
+  const patch = {
+    status: order.status,
+    statusNote: order.statusNote || '',
+    history: order.history || [],
+    updatedAt: fb.serverTimestamp()
+  };
+  try{
+    await fb.updateDoc(fb.doc(fb.db, fb.ORDERS, order.id), patch);
+    return { ok:true };
+  }catch(e){
+    /* إن لم يوجد المستند بعد (طلب محلي) ننشئه بالدمج */
+    try{
+      await fb.setDoc(fb.doc(fb.db, fb.ORDERS, order.id), firestorePayload(order, false), { merge:true });
+      return { ok:true };
+    }catch(e2){
+      console.warn('[INJAZ] تعذّر تحديث حالة الطلب في Firestore.', e2);
+      return { ok:false, reason:String((e2 && e2.message) || e2) };
+    }
+  }
+}
+
+/* دمج الطلبات السحابية مع المحلية — السحابية تتقدّم دائماً */
+function mergeOrders(cloud){
+  const map = new Map();
+  loadLocalOrders().forEach(o => { if(o && o.id) map.set(o.id, o); });
+  (cloud || []).forEach(o => {
+    if(!o || !o.id) return;
+    const prev = map.get(o.id) || {};
+    const merged = Object.assign({}, prev, o, { id:o.id });
+    const d = toDate(o.createdAt);
+    if(d) merged.createdAt = d.toISOString();
+    map.set(o.id, merged);
+  });
+  const list = Array.from(map.values());
+  list.sort((a,b)=>{
+    const ta = toDate(a.createdAt) ? toDate(a.createdAt).getTime() : 0;
+    const tb = toDate(b.createdAt) ? toDate(b.createdAt).getTime() : 0;
+    return tb - ta;
+  });
+  return list;
+}
+
+function findOrderById(id){
+  const key = String(id || '').trim().toUpperCase();
+  return state.orders.find(o => String(o.id).toUpperCase() === key) || null;
+}
+
+/* لوحة الإدارة: اشتراك لحظي في كل الطلبات (createdAt تنازلي) */
+function subscribeAdminOrders(){
+  if(state.adminUnsub) return;
+  const fb = state.fb;
+  if(!fb) return;
+  try{
+    state.adminUnsub = fb.onSnapshot(
+      fb.query(fb.collection(fb.db, fb.ORDERS), fb.orderBy('createdAt','desc')),
+      snap => {
+        state.cloudOnline = true;
+        const cloud = snap.docs.map(d => Object.assign({}, d.data(), { id:d.id }));
+        state.orders = mergeOrders(cloud);
+        lsSet(LS.orders, state.orders);
+        renderAdmin();
+        renderMyOrders();
+      },
+      err => {
+        console.warn('[INJAZ] تعذّر الاشتراك في Firestore — الاعتماد على البيانات المحلية.', err);
+        state.cloudOnline = false;
+        renderAdmin();
+      }
+    );
+  }catch(e){ console.warn('[INJAZ] خطأ في الاشتراك:', e); }
+}
+
+function unsubscribeAdminOrders(){
+  if(state.adminUnsub){ try{ state.adminUnsub(); }catch(e){} state.adminUnsub = null; }
+}
+
+/* صفحة التتبّع: اشتراك لحظي في مستند الطلب الواحد */
+function subscribeOrderDoc(orderId){
+  if(state.trackUnsub){ try{ state.trackUnsub(); }catch(e){} state.trackUnsub = null; }
+  const fb = state.fb;
+  if(!fb || !orderId) return;
+  try{
+    state.trackUnsub = fb.onSnapshot(
+      fb.doc(fb.db, fb.ORDERS, orderId),
+      snap => {
+        if(!snap.exists()) return;           /* لا يوجد في السحابة — يبقى البديل المحلي */
+        state.cloudOnline = true;
+        const data = Object.assign({}, snap.data(), { id:snap.id });
+        const d = toDate(data.createdAt);
+        if(d) data.createdAt = d.toISOString();
+        state.orders = mergeOrders([data]);
+        lsSet(LS.orders, state.orders);
+        if(state.route === 'track' && state.trackId === orderId) renderTrackCard(findOrderById(orderId));
+        renderMyOrders();
+      },
+      err => console.warn('[INJAZ] تعذّر الاستماع لبيانات الطلب:', err)
+    );
+  }catch(e){ console.warn('[INJAZ] خطأ في الاستماع:', e); }
+}
+
+function unsubscribeOrderDoc(){
+  if(state.trackUnsub){ try{ state.trackUnsub(); }catch(e){} state.trackUnsub = null; }
+}
 
 /* ===============================================================
    6) التوجيه (Routing) — hash + مسار /amal
@@ -240,15 +440,19 @@ function renderRoute(){
   state.route = route;
 
   if(isAdmin){
-    if(adminUnlocked){ renderAdmin(); }
+    unsubscribeOrderDoc();
+    if(adminUnlocked){ renderAdmin(); subscribeAdminOrders(); }
     else { openPin(); }
     window.scrollTo({top:0,behavior:'smooth'});
     return;
   }
 
-  if(route === 'services')  renderServices();
+  /* خارج لوحة الإدارة نوقف اشتراك الطلبات العامة */
+  unsubscribeAdminOrders();
+
+  if(route === 'services'){ renderServices(); unsubscribeOrderDoc(); }
   if(route === 'track')    renderTrack();
-  if(route === 'tools')    renderTools();
+  if(route === 'tools'){ renderTools(); unsubscribeOrderDoc(); }
   window.scrollTo({top:0,behavior:'smooth'});
 }
 
@@ -439,13 +643,17 @@ async function submitOrder(){
   orders.unshift(order);
   setOrders(orders);
 
-  const sent = await sendToTelegram(order);
+  /* إشعار تيليغرام + مزامنة Firestore بالتوازي */
+  const [sent, cloud] = await Promise.all([
+    sendToTelegram(order),
+    saveOrderToCloud(order)
+  ]);
 
-  showSuccess(order, sent);
+  showSuccess(order, sent, cloud);
   renderMyOrders();
 }
 
-function showSuccess(order, sent){
+function showSuccess(order, sent, cloud){
   const user = CONFIG_STATE.telegramUsername || CONFIG.TELEGRAM_USERNAME;
   const modal = $('#orderModal');
   const panel = $('.modal__panel', modal);
@@ -465,6 +673,9 @@ function showSuccess(order, sent){
         ${sent.sent
           ? '<p class="success__sub" style="color:var(--ok)">✔ أُرسل تفاصيل الطلب إلى تيليغرام.</p>'
           : '<p class="success__sub" style="opacity:.65">ℹ︎ سيصلك تأكيد الطلب عبر تيليغرام بعد مراجعة الطلب.</p>'}
+        ${cloud && cloud.ok
+          ? '<p class="success__sub" style="color:var(--ok)">✔ تمت مزامنة الطلب مع قاعدة بيانات Firestore.</p>'
+          : '<p class="success__sub" style="opacity:.6">ℹ︎ حُفظ الطلب على هذا الجهاز — ستتم المزامنة تلقائياً عند توفّر الاتصال.</p>'}
         <div class="success__actions">
           <button class="btn btn--ghost" type="button" id="copyOrderId">📋 نسخ رقم الطلب</button>
           <a class="btn btn--gold" href="https://t.me/${esc(String(user).replace(/^@/,''))}"
@@ -524,11 +735,15 @@ async function sendToTelegram(order){
   const text = buildTelegramMessage(order);
   const url = 'https://api.telegram.org/bot' + encodeURIComponent(token) + '/sendMessage?chat_id=' +
               encodeURIComponent(chat) + '&parse_mode=HTML&text=' + encodeURIComponent(text);
+  const ctl = new AbortController();
+  const timer = setTimeout(()=>ctl.abort(), 8000);
   try{
-    const res = await fetch(url, { method:'GET', mode:'cors', cache:'no-store' });
+    const res = await fetch(url, { method:'GET', mode:'cors', cache:'no-store', signal: ctl.signal });
     const data = await res.json().catch(()=>null);
+    clearTimeout(timer);
     return { sent: !!(data && data.ok), reason: data && data.ok ? '' : (data && data.description) || 'error' };
   }catch(e){
+    clearTimeout(timer);
     return { sent:false, reason:'network' };
   }
 }
@@ -567,13 +782,28 @@ function statusIndex(key){
 function lookupOrder(raw){
   const id = String(raw||'').trim().toUpperCase();
   const box = $('#trackResult');
-  if(!id){ box.innerHTML = '<div class="empty"><b>أدخل رقم الطلب</b>رقم الطلب يبدأ بـ INJ- مثال: INJ-4829</div>'; return; }
-  const order = getOrders().find(o => String(o.id).toUpperCase() === id);
-  if(!order){
-    box.innerHTML = '<div class="empty"><b>لم نعثر على هذا الطلب</b>' +
-      'تأكد من إدخال الرقم بشكل صحيح. ملاحظة: الطلبات محفوظة على الجهاز الذي أُنشئت منه.</div>';
+  if(!id){
+    state.trackId = null;
+    box.innerHTML = '<div class="empty"><b>أدخل رقم الطلب</b>رقم الطلب يبدأ بـ INJ- مثال: INJ-4829</div>';
     return;
   }
+  state.trackId = id;
+  /* اشتراك لحظي على مستند الطلب في Firestore (يحدّث الخطوة فوراً) */
+  subscribeOrderDoc(id);
+
+  const order = findOrderById(id);
+  if(!order){
+    box.innerHTML = '<div class="empty"><b>جارٍ البحث عن الطلب…</b>' +
+      'تأكد من إدخال الرقم بشكل صحيح. ملاحظة: تُحفظ الطلبات على الجهاز الذي أُنشئت منه ما لم تكن متزامنة مع السحابة.</div>';
+    return;
+  }
+  renderTrackCard(order);
+}
+
+/* يرسم بطاقة التتبّع + سلّم الخطوات */
+function renderTrackCard(order){
+  if(!order) return;
+  const box = $('#trackResult');
   const idx = statusIndex(order.status);
   const steps = STATUS_FLOW.map((s,i)=>{
     const cls = i < idx ? 'is-done' : (i === idx ? 'is-current' : 'is-pending');
@@ -955,6 +1185,8 @@ function renderAdmin(){
     renderAdmin(); toast('تم حذف الكود','ok');
   }));
 
+  updateSyncBadge();
+
   // إعدادات
   $('#tgToken').value = CONFIG_STATE.telegramToken || '';
   $('#tgChat').value  = CONFIG_STATE.telegramChatId || '';
@@ -973,6 +1205,20 @@ function updateOrderStatus(id, status){
   renderAdmin();
   renderMyOrders();
   toast('تم تحديث حالة الطلب ' + id,'ok');
+
+  /* مزامنة الحالة مع Firestore — تظهر للطالب لحظياً */
+  updateOrderInCloud(o).then(res=>{
+    if(!res.ok && state.fb) toast('تعذّرت مزامنة الحالة مع السحابة','err');
+  });
+}
+
+/* مؤشّر حالة المزامنة في لوحة الإدارة */
+function updateSyncBadge(){
+  const el = $('#admSync');
+  if(!el) return;
+  if(!state.fb){ el.dataset.state='local'; el.textContent='● التخزين المحلي فقط'; }
+  else if(state.cloudOnline){ el.dataset.state='online'; el.textContent='● متصل بـ Firestore — تحديث لحظي'; }
+  else { el.dataset.state='connecting'; el.textContent='● جارٍ الاتصال بـ Firestore…'; }
 }
 
 function bindAdmin(){
@@ -1144,9 +1390,26 @@ function init(){
   // لوحة الإدارة
   bindAdmin();
 
+  // استرجاع الطلبات المحفوظة محلياً
+  state.orders = loadLocalOrders();
+
+  /* نقطة وصول للتشخيص من وحدة تحكم المتصفح */
+  window.INJAZ = { state, initFirebase, saveOrderToCloud, updateOrderInCloud };
+
+  /* تتبّع حالة الشبكة لتحديث مؤشّر المزامنة */
+  window.addEventListener('offline', ()=>{ state.cloudOnline = false; updateSyncBadge(); });
+  window.addEventListener('online',  ()=>{ state.cloudOnline = false; updateSyncBadge(); });
+
   // المسار الأول
   renderRoute();
   initPwa();
+
+  /* تهيئة Firebase — تُحمَّل كوحدة مستقلة حتى لا يتعطّل التطبيق دون اتصال */
+  initFirebase().then(fb=>{
+    updateSyncBadge();
+    /* لا نقرأ كل الطلبات إلا داخل لوحة الإدارة */
+    if(fb && state.route === 'amal') subscribeAdminOrders();
+  });
 }
 
 document.addEventListener('DOMContentLoaded', init);

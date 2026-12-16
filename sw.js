@@ -9,6 +9,7 @@ const ASSETS = [
   './css/styles.css',
   './css/fonts.css',
   './js/app.js',
+  './js/firebase.js',
   './assets/logo-mark.png',
   './icons/icon-192.png',
   './icons/icon-512.png',
