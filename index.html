@@ -1,0 +1,444 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>إنجاز | INJAZ — المنصة الطلابية المتكاملة</title>
+<meta name="description" content="إنجاز | INJAZ — منصة طلابية متكاملة لخدمات البرمجة والهندسة والأبحاث والترجمة. اطلب الخدمة، تابع طلبك، واستخدم الأدوات المجانية للطلاب.">
+<meta name="theme-color" content="#062115">
+<meta name="color-scheme" content="dark">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="إنجاز">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icons/favicon-64.png" sizes="64x64" type="image/png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon-180.png">
+<meta property="og:title" content="إنجاز | INJAZ — المنصة الطلابية المتكاملة">
+<meta property="og:description" content="خدمات برمجية وهندسية وبحثية للطلاب، مع تتبع فوري للطلبات وأدوات مجانية.">
+<meta property="og:image" content="assets/og-cover.jpg">
+<meta property="og:type" content="website">
+<meta property="og:image:type" content="image/jpeg">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="css/fonts.css">
+<link rel="stylesheet" href="css/styles.css">
+</head>
+<body>
+
+<!-- ============ Splash ============ -->
+<div id="splash" class="splash" role="status" aria-label="جارٍ تحميل إنجاز">
+  <div class="splash__inner">
+    <div class="splash__logo">
+      <img src="assets/logo-mark.png" alt="شعار إنجاز" width="132" height="132">
+      <span class="splash__ring"></span>
+    </div>
+    <h1 class="splash__title">إنجاز</h1>
+    <p class="splash__latin">INJAZ</p>
+    <p class="splash__tag">المنصة الطلابية المتكاملة</p>
+    <div class="splash__bar"><span></span></div>
+  </div>
+</div>
+
+<!-- ============ Install banner ============ -->
+<div id="installBanner" class="install-banner" hidden>
+  <div class="install-banner__ico">
+    <img src="assets/logo-mark.png" alt="" width="44" height="44">
+  </div>
+  <div class="install-banner__txt">
+    <strong>تثبيت تطبيق إنجاز</strong>
+    <span>ثبّت المنصة على جهازك لتعمل بسرعة حتى بدون إنترنت.</span>
+  </div>
+  <button id="installBtn" class="btn btn--gold btn--sm" type="button">تثبيت</button>
+  <button id="installClose" class="icon-btn" type="button" aria-label="إغلاق">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
+  </button>
+</div>
+
+<!-- ============ Header ============ -->
+<header class="app-header" id="appHeader">
+  <div class="app-header__brand">
+    <img class="app-header__logo" src="assets/logo-mark.png" alt="شعار إنجاز" width="52" height="52">
+    <div class="app-header__names">
+      <span class="app-header__ar">إنجاز</span>
+      <span class="app-header__latin">INJAZ</span>
+    </div>
+  </div>
+  <div class="app-header__side">
+    <p class="app-header__tag">المنصة الطلابية المتكاملة</p>
+    <button id="headerInstallBtn" class="btn btn--ghost btn--sm" type="button" hidden>تثبيت التطبيق</button>
+  </div>
+</header>
+
+<main id="app" class="app">
+
+  <!-- ================= SERVICES ================= -->
+  <section class="view" id="view-services" aria-labelledby="srvTitle">
+    <div class="hero">
+      <span class="hero__eyebrow">خدمات أكاديمية • برمجية • هندسية</span>
+      <h2 class="hero__title" id="srvTitle">منصة واحدة لكل ما يحتاجه<br><span class="gold-text">الطالب الجامعي</span></h2>
+      <p class="hero__sub">حلول موثوقة بأسعار واضحة ومدة تسليم محددة — من الفكرة إلى التسليم النهائي.</p>
+      <div class="hero__stats">
+        <div class="hero__stat"><b>+١٧</b><span>خدمة متخصصة</span></div>
+        <div class="hero__stat"><b>٢٤س</b><span>أسرع تسليم</span></div>
+        <div class="hero__stat"><b>١٠٪</b><span>خصم المكتبة</span></div>
+      </div>
+    </div>
+
+    <div class="section-head">
+      <h3 class="section-title">اختر الخدمة</h3>
+      <p class="section-sub">استعرض الخدمات حسب التخصص</p>
+    </div>
+
+    <div class="tabs" id="catTabs" role="tablist" aria-label="تصنيفات الخدمات"></div>
+
+    <div class="services-grid" id="servicesGrid" role="tabpanel"></div>
+
+    <div class="how">
+      <h3 class="section-title section-title--center">كيف تطلب عبر إنجاز؟</h3>
+      <ol class="how__list">
+        <li class="how__step">
+          <span class="how__num">١</span>
+          <b>اختر الخدمة</b>
+          <p>تعرّف على السعر ومدة التسليم لكل خدمة.</p>
+        </li>
+        <li class="how__step">
+          <span class="how__num">٢</span>
+          <b>اضبط التفاصيل</b>
+          <p>أضف الإضافات وأدخل بياناتك ومكتبة الإحالة.</p>
+        </li>
+        <li class="how__step">
+          <span class="how__num">٣</span>
+          <b>تابع طلبك</b>
+          <p>يصلك رقم تتبّع وتدخل لمتابعة التنفيذ خطوة بخطوة.</p>
+        </li>
+      </ol>
+    </div>
+  </section>
+
+  <!-- ================= TRACK ================= -->
+  <section class="view" id="view-track" hidden aria-labelledby="trkTitle">
+    <div class="page-head">
+      <span class="page-head__eyebrow">متابعة مباشرة</span>
+      <h2 class="page-head__title" id="trkTitle">تتبّع الطلب</h2>
+      <p class="page-head__sub">أدخل رقم الطلب الذي وصلك (يبدأ بـ <code>INJ-</code>) لمعرفة حالة التنفيذ.</p>
+    </div>
+
+    <form class="tracker-form card" id="trackForm" novalidate>
+      <label class="field">
+        <span class="field__label">رقم الطلب</span>
+        <div class="field__row">
+          <input id="trackInput" class="input input--code" type="text" inputmode="latin" dir="ltr"
+                 placeholder="INJ-4829" autocomplete="off" spellcheck="false" maxlength="12">
+          <button class="btn btn--gold" type="submit">تتبّع</button>
+        </div>
+      </label>
+      <p class="tracker-form__hint" id="trackHint">ملاحظة: تُحفظ الطلبات على الجهاز الذي أُنشئت منه، فاستخدم نفس الجهاز للبحث.</p>
+    </form>
+
+    <div id="trackResult" class="track-result" aria-live="polite"></div>
+
+    <div class="my-orders" id="myOrders" hidden>
+      <h3 class="section-title">طلباتي المحفوظة</h3>
+      <div class="my-orders__list" id="myOrdersList"></div>
+    </div>
+  </section>
+
+  <!-- ================= TOOLS ================= -->
+  <section class="view" id="view-tools" hidden aria-labelledby="toolsTitle">
+    <div class="page-head">
+      <span class="page-head__eyebrow">Lead Magnets</span>
+      <h2 class="page-head__title" id="toolsTitle">أدوات مجانية للطلاب</h2>
+      <p class="page-head__sub">أدوات سريعة بلا تسجيل — احسب معدلك وصُن مراجعك الأكاديمية بنقرة واحدة.</p>
+    </div>
+
+    <!-- GPA -->
+    <article class="tool card">
+      <header class="tool__head">
+        <span class="tool__badge">حاسبة المعدل</span>
+        <h3 class="tool__title">حاسبة المعدل الجامعي</h3>
+        <p class="tool__desc">يدعم سُلّم النقاطveur السوري (٠–١٠٠) ونظام الـ ٤.٠ مع احتساب الساعات المعتمدة.</p>
+      </header>
+
+      <div class="tool__controls">
+        <div class="seg" role="tablist" aria-label="نظام الدرجات">
+          <button class="seg__btn is-active" type="button" data-scale="100">سلّم ٠–١٠٠</button>
+          <button class="seg__btn" type="button" data-scale="4">نظام ٤.٠</button>
+        </div>
+      </div>
+
+      <div class="gpa-table" id="gpaTable">
+        <div class="gpa-row gpa-row--head">
+          <span>المادة</span><span id="gpaHeadGrade">الدرجة (٠–١٠٠)</span><span>الساعات</span><span></span>
+        </div>
+        <div id="gpaRows"></div>
+      </div>
+
+      <div class="tool__actions">
+        <button class="btn btn--ghost" id="gpaAdd" type="button">＋ إضافة مادة</button>
+        <button class="btn btn--gold" id="gpaCalc" type="button">احسب المعدل</button>
+        <button class="btn btn--quiet" id="gpaClear" type="button">مسح</button>
+      </div>
+
+      <div class="gpa-result" id="gpaResult" hidden></div>
+    </article>
+
+    <!-- REFERENCES -->
+    <article class="tool card">
+      <header class="tool__head">
+        <span class="tool__badge">منسّق المراجع</span>
+        <h3 class="tool__title">منسّق المراجع الأكاديمية</h3>
+        <p class="tool__desc">أنشئ مرجعاً بنمطي APA و IEEE مع نسخ فوري إلى الحافظة.</p>
+      </header>
+
+      <form id="refForm" class="ref-form" novalidate>
+        <div class="ref-grid">
+          <label class="field">
+            <span class="field__label">نوع المرجع</span>
+            <select class="input" id="refType">
+              <option value="book">كتاب</option>
+              <option value="journal">مقال علمي</option>
+              <option value="web">موقع إلكتروني</option>
+              <option value="thesis">رسالة ماجستير / دكتوراه</option>
+              <option value="report">تقرير</option>
+            </select>
+          </label>
+          <label class="field">
+            <span class="field__label">نمط التوثيق</span>
+            <select class="input" id="refStyle">
+              <option value="apa">APA 7th</option>
+              <option value="ieee">IEEE</option>
+            </select>
+          </label>
+        </div>
+
+        <label class="field">
+          <span class="field__label">المؤلفون</span>
+          <input class="input" id="refAuthors" type="text" placeholder="محمد أحمد، سارة علي" autocomplete="off">
+        </label>
+
+        <label class="field">
+          <span class="field__label">عنوان العمل</span>
+          <input class="input" id="refTitle" type="text" placeholder="عنوان الكتاب أو المقال" autocomplete="off">
+        </label>
+
+        <div class="ref-grid ref-grid--3">
+          <label class="field">
+            <span class="field__label" id="refContainerLabel">اسم المجلة / الناشر</span>
+            <input class="input" id="refContainer" type="text" placeholder="المجلة أو الناشر" autocomplete="off">
+          </label>
+          <label class="field">
+            <span class="field__label">السنة</span>
+            <input class="input" id="refYear" type="text" inputmode="numeric" placeholder="2026" dir="ltr" maxlength="4" autocomplete="off">
+          </label>
+          <label class="field">
+            <span class="field__label">المجلد / العدد</span>
+            <input class="input" id="refVol" type="text" dir="ltr" placeholder="12 (3)" autocomplete="off">
+          </label>
+        </div>
+
+        <div class="ref-grid">
+          <label class="field">
+            <span class="field__label">الصفحات</span>
+            <input class="input" id="refPages" type="text" dir="ltr" placeholder="45–68" autocomplete="off">
+          </label>
+          <label class="field">
+            <span class="field__label">الرابط / DOI</span>
+            <input class="input" id="refUrl" type="text" dir="ltr" placeholder="https://doi.org/..." autocomplete="off">
+          </label>
+        </div>
+
+        <div class="tool__actions">
+          <button class="btn btn--gold" type="submit">توليد المرجع</button>
+          <button class="btn btn--ghost" id="refCopy" type="button" disabled>نسخ</button>
+        </div>
+      </form>
+
+      <div class="ref-out" id="refOut" hidden>
+        <div class="ref-out__row"><b>APA</b><p id="refApa" dir="ltr"></p></div>
+        <div class="ref-out__row"><b>IEEE</b><p id="refIeee" dir="ltr"></p></div>
+      </div>
+    </article>
+  </section>
+
+  <!-- ================= ADMIN (hidden route) ================= -->
+  <section class="view view--admin" id="view-admin" hidden aria-labelledby="admTitle">
+    <div class="page-head page-head--admin">
+      <span class="page-head__eyebrow">لوحة التحكم</span>
+      <h2 class="page-head__title" id="admTitle">إدارة إنجاز</h2>
+      <p class="page-head__sub">متابعة الطلبات، الإيرادات، ومصدر الإحالة.</p>
+    </div>
+
+    <div class="adm-bar">
+      <button class="btn btn--ghost btn--sm" id="admBack" type="button">↩ العودة للموقع العام</button>
+      <button class="btn btn--quiet btn--sm" id="admLock" type="button">قفل اللوحة</button>
+    </div>
+
+    <div class="adm-stats" id="admStats"></div>
+
+    <article class="card adm-card">
+      <header class="adm-card__head">
+        <h3 class="tool__title">الطلبات</h3>
+        <div class="adm-filters" id="admFilters"></div>
+      </header>
+      <div class="adm-orders" id="admOrders"></div>
+    </article>
+
+    <article class="card adm-card">
+      <header class="adm-card__head">
+        <h3 class="tool__title">أكواد الخصم والإحالة</h3>
+      </header>
+      <form class="adm-inline" id="promoForm">
+        <input class="input" id="promoCode" type="text" dir="ltr" placeholder="LIB3" maxlength="18" autocomplete="off">
+        <input class="input" id="promoLabel" type="text" placeholder="اسم المكتبة">
+        <input class="input" id="promoDiscount" type="number" dir="ltr" min="0" max="100" step="1" value="10" title="نسبة الخصم %">
+        <input class="input" id="promoCommission" type="number" dir="ltr" min="0" max="100" step="1" value="10" title="نسبة عمولة المكتبة %">
+        <button class="btn btn--gold btn--sm" type="submit">إضافة</button>
+      </form>
+      <div class="adm-promos" id="admPromos"></div>
+    </article>
+
+    <article class="card adm-card">
+      <header class="adm-card__head">
+        <h3 class="tool__title">إعدادات بوت تيليغرام</h3>
+      </header>
+      <form class="adm-form" id="tgForm">
+        <label class="field">
+          <span class="field__label">TELEGRAM_BOT_TOKEN</span>
+          <input class="input" id="tgToken" type="text" dir="ltr" placeholder="123456789:AAExxxxxxxxxxxxxxxxx" autocomplete="off">
+        </label>
+        <label class="field">
+          <span class="field__label">TELEGRAM_CHAT_ID</span>
+          <input class="input" id="tgChat" type="text" dir="ltr" placeholder="-1001234567890" autocomplete="off">
+        </label>
+        <label class="field">
+          <span class="field__label">معرّف الحساب (زر متابعة الطلب)</span>
+          <input class="input" id="tgUser" type="text" dir="ltr" placeholder="YOUR_USERNAME" autocomplete="off">
+        </label>
+        <label class="field">
+          <span class="field__label">رمز الدخول للوحة (PIN)</span>
+          <input class="input" id="admPin" type="text" dir="ltr" inputmode="numeric" maxlength="8" autocomplete="off">
+        </label>
+        <div class="tool__actions">
+          <button class="btn btn--gold" type="submit">حفظ الإعدادات</button>
+          <button class="btn btn--ghost" id="admExport" type="button">تصدير الطلبات JSON</button>
+        </div>
+      </form>
+    </article>
+  </section>
+</main>
+
+<!-- ============ Bottom nav ============ -->
+<nav class="bottom-nav" id="bottomNav" aria-label="التنقل الرئيسي">
+  <button class="nav-item is-active" type="button" data-route="services" aria-current="page">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h10"/></svg>
+    <span>الخدمات</span>
+  </button>
+  <button class="nav-item" type="button" data-route="track">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12a8 8 0 1 0 8-8"/><path d="M4 4v5h5"/><path d="M12 8v4l3 2"/></svg>
+    <span>تتبّع الطلب</span>
+  </button>
+  <button class="nav-item" type="button" data-route="tools">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14.7 6.3a4 4 0 0 0 5 5l-9 9a2.8 2.8 0 0 1-4-4z"/><path d="M9 4h6v6"/></svg>
+    <span>أدوات مجانية</span>
+  </button>
+</nav>
+
+<!-- ============ Order modal ============ -->
+<div class="modal" id="orderModal" hidden>
+  <div class="modal__backdrop" data-close="1"></div>
+  <div class="modal__panel" role="dialog" aria-modal="true" aria-labelledby="omTitle">
+    <header class="modal__head">
+      <div>
+        <h3 class="modal__title" id="omTitle">طلب خدمة</h3>
+        <p class="modal__sub" id="omServiceName"></p>
+      </div>
+      <button class="icon-btn" type="button" data-close="1" aria-label="إغلاق">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
+      </button>
+    </header>
+
+    <div class="modal__body">
+      <section class="svc-picked" id="omPicked"></section>
+
+      <fieldset class="om-sec">
+        <legend class="om-sec__title">إضافات اختيارية</legend>
+        <div id="omAddons" class="addon-list"></div>
+      </fieldset>
+
+      <fieldset class="om-sec">
+        <legend class="om-sec__title">كود المكتبة / الخصم</legend>
+        <div class="field__row">
+          <input class="input input--code" id="omPromo" type="text" dir="ltr" placeholder="LIB1" autocomplete="off" spellcheck="false">
+          <button class="btn btn--ghost" id="omPromoApply" type="button">تطبيق</button>
+        </div>
+        <p class="om-promo-msg" id="omPromoMsg"></p>
+      </fieldset>
+
+      <fieldset class="om-sec">
+        <legend class="om-sec__title">بيانات الطالب</legend>
+        <div class="om-grid">
+          <label class="field">
+            <span class="field__label">الاسم الكامل *</span>
+            <input class="input" id="omName" type="text" placeholder="الاسم الثلاثي" autocomplete="name">
+          </label>
+          <label class="field">
+            <span class="field__label">الجامعة / الكلية *</span>
+            <input class="input" id="omUni" type="text" placeholder="جامعة ... / كلية ..." autocomplete="organization">
+          </label>
+          <label class="field">
+            <span class="field__label">اسم المستخدم في تيليغرام *</span>
+            <input class="input" id="omTg" type="text" dir="ltr" placeholder="@username" autocomplete="off">
+          </label>
+          <label class="field">
+            <span class="field__label">طريقة الدفع</span>
+            <select class="input" id="omPay">
+              <option value="sham">شام كاش (Sham Cash)</option>
+              <option value="transfer">حوالة محلية — الهرم / الفؤاد</option>
+            </select>
+          </label>
+        </div>
+        <label class="field">
+          <span class="field__label">تفاصيل المشروع *</span>
+          <textarea class="input" id="omDetails" rows="3" placeholder="اشرح باختصار المطلوب، عدد المواد أو الصفحات، وال相关信息 المهمة..."></textarea>
+        </label>
+      </fieldset>
+    </div>
+
+    <footer class="modal__foot">
+      <div class="total-box">
+        <span class="total-box__label">الإجمالي المستحق</span>
+        <strong class="total-box__value" id="omTotal">$0</strong>
+        <span class="total-box__note">الدفع عند المعاينة عبر شام كاش أو الحوالات المحلية</span>
+      </div>
+      <button class="btn btn--gold btn--block" id="omSubmit" type="button">تأكيد الطلب</button>
+    </footer>
+  </div>
+</div>
+
+<!-- ============ PIN modal ============ -->
+<div class="modal modal--pin" id="pinModal" hidden>
+  <div class="modal__backdrop" data-close="1"></div>
+  <div class="modal__panel modal__panel--pin" role="dialog" aria-modal="true" aria-labelledby="pinTitle">
+    <div class="pin">
+      <img src="assets/logo-mark.png" alt="" width="58" height="58" class="pin__logo">
+      <h3 class="pin__title" id="pinTitle">لوحة الإدارة</h3>
+      <p class="pin__sub">أدخل رمز الدخول للمتابعة</p>
+      <input class="input input--pin" id="pinInput" type="password" inputmode="numeric" maxlength="8" placeholder="••••" autocomplete="off">
+      <p class="pin__err" id="pinErr" hidden>الرمز غير صحيح</p>
+      <button class="btn btn--gold btn--block" id="pinSubmit" type="button">دخول</button>
+      <button class="btn btn--quiet btn--block" type="btn" id="pinCancel" type="button">إلغاء</button>
+    </div>
+  </div>
+</div>
+
+<!-- ============ Toast ============ -->
+<div class="toast-wrap" id="toastWrap" aria-live="polite" aria-atomic="true"></div>
+
+<footer class="site-footer">
+  <p class="site-footer__credit">برمجة وتطوير <b>AoSoftware</b></p>
+  <p class="site-footer__tag">إنجاز | INJAZ — المنصة الطلابية المتكاملة</p>
+</footer>
+
+<script src="js/app.js"></script>
+</body>
+</html>
