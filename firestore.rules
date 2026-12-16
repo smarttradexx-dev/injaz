@@ -16,6 +16,12 @@ service cloud.firestore {
       allow create, update, delete: if true;
     }
 
+    /* أسعار الخدمات — يقرأها الموقع العام لحظياً ويعدّلها المدير من /amal */
+    match /service_prices/{priceId} {
+      allow read: if true;
+      allow write: if true;
+    }
+
     /* أي مجموعة أخرى ممنوعة افتراضياً */
     match /{document=**} {
       allow read, write: if false;

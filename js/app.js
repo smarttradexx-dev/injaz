@@ -20,9 +20,10 @@ const CONFIG = {
    2) الخدمات
    --------------------------------------------------------------- */
 const CATEGORIES = [
-  { id:'dev',      title:'البرمجة وتطوير الويب', icon:'⌘' },
+  { id:'all',      title:'الكل', icon:'✦' },
+  { id:'dev',      title:'البرمجة والتصميم', icon:'⌘' },
   { id:'eng',      title:'الهندسة وقواعد البيانات', icon:'◈' },
-  { id:'research', title:'الأبحاث والتقارير', icon:'✎' },
+  { id:'research', title:'الأبحاث والتقارير الأكاديمية', icon:'✎' },
   { id:'data',     title:'الترجمة والبيانات', icon:'⇄' }
 ];
 
@@ -42,6 +43,15 @@ const SERVICES = [
   { id:'dev-5', cat:'dev', title:'تطبيق هاتف بسيط (PWA / Android)',
     desc:'تطبيق يعمل كتطبيق ويب قابل للتثبيت على الهاتف مع دعم العمل دون إنترنت.',
     price:20, time:'2–3 أيام' },
+  { id:'dev-6', cat:'dev', title:'تصميم واجهات التطبيقات والمواقع (UI/UX بصيغة SVG)',
+    desc:'تصميم شاشات عصرية قابلة للتعديل في Figma و Adobe XD بملفات SVG مرتّبة جاهزة للتسليم.',
+    price:8, time:'1–2 يوم', tags:['UI/UX','Figma','Adobe XD','SVG'] },
+  { id:'dev-7', cat:'dev', title:'تصميم لوغو وهوية بصرية لمشاريع التخرج (SVG)',
+    desc:'تصميم شعار احترافي مفتوح المصدر بصيغة SVG لفرق التخرج والمشاريع مع عناصر الهوية الأساسية.',
+    price:5, time:'24 ساعة', tags:['Logo','SVG','Branding'] },
+  { id:'dev-8', cat:'dev', title:'استلام المشاريع والأكواد وتدقيقها وإصلاحها (Code Audit & Fixing)',
+    desc:'فحص الكود البرمجي، اكتشاف الأخطاء، وإصلاحها مع تحسين الأداء ومراجعة أفضل الممارسات.',
+    price:6, time:'ساعات', tags:['Review','Debug','Performance'] },
 
   { id:'eng-1', cat:'eng', title:'مخططات قواعد البيانات (ERD + SQL)',
     desc:'مخطط ERD احترافي Normalized مع سكربت SQL كامل وسلّم مفاتيح العلاقات.',
@@ -68,6 +78,9 @@ const SERVICES = [
   { id:'res-4', cat:'research', title:'إعداد سيرة ذاتية احترافية (CV)',
     desc:'سيرة ذاتية عربية/إنجليزية بصيغة CV حديثة يناسب التقديم للوظائف والمشاريع.',
     price:3, time:'ساعات' },
+  { id:'res-5', cat:'research', title:'التدقيق اللغوي والنحوي وتنسيق الأبحاث',
+    desc:'مراجعة شاملة للأبحاث والرسائل من الأخطاء الإملائية والنحوية وضبط التنسيق الأكاديمي.',
+    price:4, time:'24 ساعة', tags:['Proofreading','لغة','تنسيق'] },
 
   { id:'dat-1', cat:'data', title:'الترجمة الأكاديمية (عربي ↔ إنجليزي)',
     desc:'ترجمة نصوص أكاديمية وتقنية بدقة عالية مع الحفاظ على المعنى والصياغة.',
@@ -164,6 +177,7 @@ const LS = {
   orders: 'injaz.orders',
   config: 'injaz.config',
   gpa:    'injaz.gpa',
+  prices: 'injaz.prices',
   dismissed: 'injaz.installDismissed'
 };
 function lsGet(key, fallback){
@@ -198,12 +212,23 @@ const findPromo   = (code) => CONFIG_STATE.promos.find(p => normCode(p.code) ===
 const getService  = (id) => SERVICES.find(s => s.id === id) || null;
 const getCategory = (id) => CATEGORIES.find(c => c.id === id) || null;
 
+/* السعر المعتمد للخدمة — يعتمد السعر المعدَّل من لوحة الإدارة إن وُجد */
+const priceOf = (svc) => {
+  if(!svc) return 0;
+  const v = state.prices[svc.id];
+  return (v === undefined || v === null || v === '') ? Number(svc.price) : Number(v);
+};
+/* الأرقام العربية الهندية للعدّادات */
+const toArabicDigits = (n) => String(n).replace(/[0-9]/g, d => '٠١٢٣٤٥٦٧٨٩'[d]);
+/* إجمالي الطلب: نص تفاوض للطلبات المخصصة، وإلا مبلغ رقمي */
+const orderTotalLabel = (o) => (o && typeof o.totalPrice === 'string') ? o.totalPrice : money(o.total);
+
 /* ---------------------------------------------------------------
    5) الحالة العامة
    --------------------------------------------------------------- */
 const state = {
   route: 'services',
-  category: 'dev',
+  category: 'all',
   order: { service:null, addons:new Set(), promo:null, total:0 },
   fb: null,            // جسر Firebase (null = غير متاح، يعمل التطبيق محلياً)
   fbReady: false,      // هل اكتمل تهيئة Firebase؟
@@ -211,7 +236,13 @@ const state = {
   orders: [],          // الطلبات المدمجة (سحابة + محلية)
   adminUnsub: null,    // إلغاء الاشتراك في قائمة الطلبات (لوحة الإدارة)
   trackUnsub: null,    // إلغاء الاشتراك في تتبّع طلب واحد
-  trackId: null        // رقم الطلب المعروض حالياً في صفحة التتبّع
+  trackId: null,       // رقم الطلب المعروض حالياً في صفحة التتبّع
+  prices: {},          // الأسعار المعدَّلة (تطغى على الأسعار الأساسية)
+  priceUnsub: null,    // إلغاء الاشتراك في مستند الأسعار
+  priceCloudOnline: false,
+  pricesDirty: false,       // هل توجد تعديلات أسعار لم تُحفظ بعد؟
+  priceDocExists: false,    // هل يوجد مستند أسعار على Firestore؟
+  adminPanel: 'orders' // التبويب النشط في لوحة الإدارة
 };
 
 /* ---------------------------------------------------------------
@@ -240,8 +271,11 @@ function firestorePayload(order, isNew){
   const fb = state.fb;
   const payload = {
     id: order.id,
+    orderType: order.orderType || 'standard',
     serviceId: order.serviceId,
     serviceTitle: order.serviceTitle,
+    serviceName: order.serviceName || order.serviceTitle,
+    totalPrice: (order.totalPrice !== undefined && order.totalPrice !== null) ? order.totalPrice : order.total,
     categoryId: order.categoryId,
     categoryTitle: order.categoryTitle,
     basePrice: order.basePrice,
@@ -255,6 +289,7 @@ function firestorePayload(order, isNew){
     total: order.total,
     name: order.name,
     university: order.university,
+    major: order.major || null,
     telegram: order.telegram,
     details: order.details,
     payment: order.payment,
@@ -310,6 +345,72 @@ async function updateOrderInCloud(order){
   }
 }
 
+/* ---------------------------------------------------------------
+   الأسعار — مستند service_prices على Firestore مع بديل محلي
+   --------------------------------------------------------------- */
+const PRICES_COLLECTION = 'service_prices';
+const PRICES_DOC = 'all';
+
+const loadLocalPrices = () => lsGet(LS.prices, {}) || {};
+
+/* قراءة الأسعار لحظياً — تنعكس على جميع الزوّار فوراً */
+function subscribePrices(){
+  const fb = state.fb;
+  if(!fb || state.priceUnsub) return;
+  try{
+    state.priceUnsub = fb.onSnapshot(
+      fb.doc(fb.db, PRICES_COLLECTION, PRICES_DOC),
+      snap => {
+        state.priceDocExists = snap.exists();
+        if(!snap.exists()){ updatePriceBadges(); return; }
+        const data = snap.data() || {};
+        state.prices = data.prices || {};
+        lsSet(LS.prices, state.prices);
+        state.priceCloudOnline = true;
+        updatePriceBadges();
+        if(state.route === 'services') renderServices();
+        if(state.route === 'amal' && !state.pricesDirty) renderAdminPrices();
+      },
+      err => {
+        console.warn('[INJAZ] تعذّر قراءة الأسعار من Firestore.', err);
+        state.priceCloudOnline = false;
+        updatePriceBadges();
+      }
+    );
+  }catch(e){ console.warn('[INJAZ] خطأ في قراءة الأسعار:', e); }
+}
+
+/* حفظ الأسعار في Firestore + localStorage */
+async function savePricesToCloud(prices){
+  const fb = state.fb;
+  state.prices = prices || {};
+  lsSet(LS.prices, state.prices);
+  updatePriceBadges();
+  if(state.route === 'services') renderServices();
+  if(!fb) return { ok:false, reason:'local-only' };
+  try{
+    await fb.setDoc(
+      fb.doc(fb.db, PRICES_COLLECTION, PRICES_DOC),
+      { prices: state.prices, updatedAt: fb.serverTimestamp() },
+      { merge:true }
+    );
+    state.priceCloudOnline = true;
+    updatePriceBadges();
+    return { ok:true };
+  }catch(e){
+    console.warn('[INJAZ] تعذّر حفظ الأسعار في Firestore.', e);
+    return { ok:false, reason:String((e && e.message) || e) };
+  }
+}
+
+function updatePriceBadges(){
+  const el = $('#priceSyncBadge');
+  if(!el) return;
+  if(!state.fb){ el.dataset.state='local'; el.textContent='● محلي فقط'; }
+  else if(state.priceDocExists && state.priceCloudOnline){ el.dataset.state='online'; el.textContent='● متزامن مع Firestore'; }
+  else if(state.priceDocExists){ el.dataset.state='connecting'; el.textContent='● جارٍ المزامنة…'; }
+  else { el.dataset.state='local'; el.textContent='● الأسعار أصلية — لا تعديلات'; }
+}
 /* دمج الطلبات السحابية مع المحلية — السحابية تتقدّم دائماً */
 function mergeOrders(cloud){
   const map = new Map();
@@ -477,18 +578,22 @@ function renderTabs(){
 
 function renderServices(){
   renderTabs();
-  const list = SERVICES.filter(s => s.cat === state.category);
+  const isAll = state.category === 'all';
+  const list = isAll ? SERVICES.slice() : SERVICES.filter(s => s.cat === state.category);
+  const cnt = $('#heroServiceCount');
+  if(cnt) cnt.textContent = '+' + toArabicDigits(SERVICES.length);
   $('#servicesGrid').innerHTML = list.map(s => `
     <article class="svc">
       ${s.tags ? `<div class="svc__tags">${s.tags.map(t=>`<span class="tag">${esc(t)}</span>`).join('')}</div>` : ''}
       <h4 class="svc__title">${esc(s.title)}</h4>
       <p class="svc__desc">${esc(s.desc)}</p>
       <div class="svc__meta">
+        ${isAll ? `<span class="chip chip--cat">${esc((getCategory(s.cat)||{}).title||'')}</span>` : ''}
         <span class="chip">⏱ ${esc(s.time)}</span>
         <span class="chip chip--time">تسليم مضمون</span>
       </div>
       <div class="svc__foot">
-        <span class="price">${money(s.price)}</span>
+        <span class="price">${money(priceOf(s))}</span>
         <button class="btn btn--gold btn--sm" type="button" data-order="${s.id}">اطلب الخدمة</button>
       </div>
     </article>`
@@ -510,9 +615,9 @@ function openOrderModal(serviceId){
   $('#omPicked').innerHTML = `
     <div>
       <div class="svc-picked__t">${esc(svc.title)}</div>
-      <div class="svc-picked__m">⏱ ${esc(svc.time)} · السعر الأساسي ${money(svc.price)}</div>
+      <div class="svc-picked__m">⏱ ${esc(svc.time)} · السعر الأساسي ${money(priceOf(svc))}</div>
     </div>
-    <div class="svc-picked__p">${money(svc.price)}</div>`;
+    <div class="svc-picked__p">${money(priceOf(svc))}</div>`;
 
   $('#omAddons').innerHTML = ADDONS.map(a => `
     <label class="addon" data-addon="${a.id}">
@@ -553,7 +658,7 @@ function calcTotal(){
   const svc = state.order.service;
   if(!svc) return;
   const addonsTotal = ADDONS.filter(a=>state.order.addons.has(a.id)).reduce((s,a)=>s+a.price,0);
-  const sub = svc.price + addonsTotal;
+  const sub = priceOf(svc) + addonsTotal;
   const promo = state.order.promo;
   const discount = promo ? sub * (Number(promo.discount)||0) / 100 : 0;
   const total = Math.max(0, sub - discount);
@@ -624,7 +729,7 @@ async function submitOrder(){
     serviceTitle: svc.title,
     categoryId: svc.cat,
     categoryTitle: (getCategory(svc.cat)||{}).title || '',
-    basePrice: svc.price,
+    basePrice: priceOf(svc),
     deliveryTime: svc.time,
     addons,
     promoCode: promo ? promo.code : null,
@@ -732,7 +837,7 @@ async function sendToTelegram(order){
   if(!token || !chat || token === 'YOUR_BOT_TOKEN' || chat === 'YOUR_CHAT_ID'){
     return { sent:false, reason:'not-configured' };
   }
-  const text = buildTelegramMessage(order);
+  const text = order.orderType === 'custom' ? buildCustomTelegramMessage(order) : buildTelegramMessage(order);
   const url = 'https://api.telegram.org/bot' + encodeURIComponent(token) + '/sendMessage?chat_id=' +
               encodeURIComponent(chat) + '&parse_mode=HTML&text=' + encodeURIComponent(text);
   const ctl = new AbortController();
@@ -748,6 +853,155 @@ async function sendToTelegram(order){
   }
 }
 
+
+/* ===============================================================
+   8.5) طلب خدمة مخصصة (تفاوض مباشر عبر تيليغرام)
+   =============================================================== */
+function openCustomModal(){
+  $('#cmName').value = '';
+  $('#cmMajor').value = '';
+  $('#cmTg').value = '';
+  $('#cmPromo').value = '';
+  $('#cmDetails').value = '';
+  $('#cmPromoMsg').textContent = '';
+  $('#cmPromoMsg').className = 'om-promo-msg';
+  $('#customModal').hidden = false;
+  document.body.style.overflow = 'hidden';
+  setTimeout(()=>$('#cmName').focus(), 80);
+}
+
+function buildCustomTelegramMessage(o){
+  const lines = [];
+  lines.push('🟡 <b>طلب خدمة مخصصة (تفاوض) — إنجاز | INJAZ</b>');
+  lines.push('');
+  lines.push('🔖 <b>رقم الطلب:</b> ' + esc(o.id));
+  lines.push('🧩 <b>الخدمة:</b> ' + esc(o.serviceName));
+  lines.push('💬 <b>السعر:</b> يُحدد بالتفاوض المباشر عبر تيليغرام');
+  if(o.promoCode) lines.push('🎟 <b>كود المكتبة:</b> ' + esc(o.promoCode) + ' — ' + esc(o.promoLabel||''));
+  lines.push('');
+  lines.push('👤 <b>الطالب:</b> ' + esc(o.name));
+  lines.push('🎓 <b>الكلية والتخصص:</b> ' + esc(o.major || o.university));
+  lines.push('✈️ <b>تيليغرام:</b> ' + esc(o.telegram));
+  lines.push('');
+  lines.push('📝 <b>تفاصيل الطلب:</b>');
+  lines.push(esc(o.details));
+  lines.push('');
+  lines.push('🕒 ' + fmtDateTime(o.createdAt));
+  return lines.join('\n');
+}
+
+async function submitCustomRequest(){
+  const name    = $('#cmName').value.trim();
+  const major   = $('#cmMajor').value.trim();
+  const tg      = $('#cmTg').value.trim();
+  const details = $('#cmDetails').value.trim();
+  const promoCode = normCode($('#cmPromo').value);
+
+  if(!name || !major || !tg){
+    toast('يرجى تعبئة الاسم والكلية ومعرّف تيليغرام *','err');
+    (!name ? '#cmName' : !major ? '#cmMajor' : '#cmTg').split('').forEach(()=>{});
+    $(!name ? '#cmName' : !major ? '#cmMajor' : '#cmTg').focus();
+    return;
+  }
+  if(!/^@?[A-Za-z0-9_]{4,32}$/.test(tg)){
+    toast('معرّف تيليغرام غير صالح (مثال: @username)','err');
+    $('#cmTg').focus(); return;
+  }
+
+  const promo = promoCode ? findPromo(promoCode) : null;
+  const msg = $('#cmPromoMsg');
+  if(promoCode && !promo){
+    msg.textContent = '⚠️ كود غير صالح — سيُهمَل في هذا الطلب.';
+    msg.className = 'om-promo-msg err';
+  } else if(promo){
+    msg.textContent = '✅ ' + promo.code + ' — ' + (promo.label || '');
+    msg.className = 'om-promo-msg ok';
+  }
+
+  const orders = getOrders();
+  const order = {
+    id: generateOrderId(orders),
+    createdAt: nowISO(),
+    orderType: 'custom',
+    serviceId: 'custom',
+    serviceTitle: 'خدمة مخصصة (تفاوض)',
+    serviceName: 'خدمة مخصصة (تفاوض)',
+    categoryId: 'custom',
+    categoryTitle: 'طلب مخصص',
+    basePrice: 0,
+    total: 0,
+    totalPrice: 'تفاوض',
+    deliveryTime: 'يُحدد بالتفاوض',
+    addons: [],
+    promoCode: promo ? promo.code : null,
+    promoLabel: promo ? promo.label : null,
+    promoDiscount: promo ? promo.discount : 0,
+    commissionRate: promo ? (promo.commission||0) : 0,
+    commission: 0,
+    name, university: major, major,
+    telegram: tg.startsWith('@') ? tg : '@'+tg,
+    details: details || '—',
+    payment: 'negotiation',
+    paymentLabel: 'يُحدد بالتفاوض عبر تيليغرام',
+    status: 'received',
+    statusNote: 'بانتظار الاتفاق على السعر عبر تيليغرام',
+    history: [{ status:'received', at: nowISO() }]
+  };
+
+  orders.unshift(order);
+  setOrders(orders);
+
+  const [sent, cloud] = await Promise.all([
+    sendToTelegram(order),
+    saveOrderToCloud(order)
+  ]);
+
+  showCustomSuccess(order, sent, cloud);
+  renderMyOrders();
+}
+
+function showCustomSuccess(order, sent, cloud){
+  const user = CONFIG_STATE.telegramUsername || CONFIG.TELEGRAM_USERNAME;
+  const modal = $('#customModal');
+  const panel = $('.modal__panel', modal);
+  panel.innerHTML = `
+    <div class="modal__body">
+      <div class="success">
+        <div class="success__icon success__icon--gold">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12.5l5 5L20 6.5"/></svg>
+        </div>
+        <h3 class="success__title">تم استلام طلبك — خدمة مخصصة</h3>
+        <p class="success__sub">${esc(order.name)} — ${esc(order.major || order.university)}</p>
+        <div class="success__id">${esc(order.id)}</div>
+        <div class="cm-badge cm-badge--center">
+          <span class="cm-badge__label">السعر</span>
+          <strong class="cm-badge__value">يُحدد بالتفاوض المباشر عبر تيليغرام</strong>
+        </div>
+        ${sent.sent
+          ? '<p class="success__sub" style="color:var(--ok)">✔ أُرسل تنبيه الطلب المخصص إلى تيليغرام.</p>'
+          : '<p class="success__sub" style="opacity:.65">ℹ︎ سيصل التنبيه إلى تيليغرام بعد ضبط الإعدادات.</p>'}
+        ${cloud && cloud.ok
+          ? '<p class="success__sub" style="color:var(--ok)">✔ تمت مزامنة الطلب مع قاعدة بيانات Firestore.</p>'
+          : '<p class="success__sub" style="opacity:.6">ℹ︎ حُفظ الطلب على هذا الجهاز — ستتم المزامنة تلقائياً عند توفّر الاتصال.</p>'}
+        <div class="success__actions">
+          <a class="btn btn--gold" href="https://t.me/${esc(String(user).replace(/^@/,''))}"
+             target="_blank" rel="noopener">افتح محادثة تيليغرام الآن لتأكيد التفاصيل</a>
+          <button class="btn btn--ghost" type="button" id="copyCustomId">📋 نسخ رقم الطلب</button>
+          <button class="btn btn--quiet" type="button" data-close="1">إغلاق</button>
+        </div>
+      </div>
+    </div>`;
+
+  const copyBtn = $('#copyCustomId');
+  if(copyBtn) copyBtn.addEventListener('click', async ()=>{
+    const ok = await copyText(order.id);
+    toast(ok ? 'تم نسخ رقم الطلب ✓' : 'تعذّر النسخ', ok ? 'ok' : 'err');
+  });
+  $$('[data-close="1"]', panel).forEach(b=>b.addEventListener('click', ()=>{
+    modal.hidden = true;
+    document.body.style.overflow = '';
+  }));
+}
 /* ===============================================================
    9) تتبّع الطلب
    =============================================================== */
@@ -830,7 +1084,7 @@ function renderTrackCard(order){
       </div>
       <dl class="track-card__grid">
         <div><dt>الخدمة</dt><dd>${esc(order.serviceTitle)}</dd></div>
-        <div><dt>الإجمالي</dt><dd>${money(order.total)}</dd></div>
+        <div><dt>الإجمالي</dt><dd>${orderTotalLabel(order)}</dd></div>
         <div><dt>الطالب</dt><dd>${esc(order.name)}</dd></div>
         <div><dt>تاريخ الطلب</dt><dd>${esc(fmtDate(order.createdAt))}</dd></div>
         <div><dt>مدة التسليم</dt><dd>${esc(order.deliveryTime||'—')}</dd></div>
@@ -1136,7 +1390,7 @@ function renderAdmin(){
         ${(o.addons&&o.addons.length) ? '<br>➕ ' + o.addons.map(a=>esc(a.name)).join('، ') : ''}
       </div>
       <div class="adm-order__foot">
-        <span class="adm-order__price">${money(o.total)}</span>
+        <span class="adm-order__price">${orderTotalLabel(o)}</span>
         <select class="input" data-status-for="${esc(o.id)}" style="width:auto;padding:8px 12px;font-size:.85rem">
           ${STATUS_FLOW.map(s=>`<option value="${s.key}" ${o.status===s.key?'selected':''}>${s.label}</option>`).join('')}
         </select>
@@ -1186,6 +1440,7 @@ function renderAdmin(){
   }));
 
   updateSyncBadge();
+  if(state.adminPanel === 'prices' && !state.pricesDirty) renderAdminPrices();
 
   // إعدادات
   $('#tgToken').value = CONFIG_STATE.telegramToken || '';
@@ -1221,7 +1476,103 @@ function updateSyncBadge(){
   else { el.dataset.state='connecting'; el.textContent='● جارٍ الاتصال بـ Firestore…'; }
 }
 
+/* ---------- محرّر الأسعار في لوحة الإدارة ---------- */
+function switchAdminPanel(name){
+  state.adminPanel = name;
+  $$('#admTabs .adm-tab').forEach(t=>{
+    const on = t.dataset.panel === name;
+    t.classList.toggle('is-active', on);
+    t.setAttribute('aria-selected', on ? 'true' : 'false');
+  });
+  $$('.adm-panel').forEach(p=>{ p.hidden = p.dataset.panel !== name; });
+  if(name === 'prices') renderAdminPrices();
+}
+
+function renderAdminPrices(){
+  const box = $('#admPrices');
+  if(!box) return;
+  updatePriceBadges();
+  const groups = CATEGORIES.filter(c => c.id !== 'all');
+  let html = '';
+  groups.forEach(c=>{
+    const list = SERVICES.filter(s => s.cat === c.id);
+    if(!list.length) return;
+    html += '<div class="adm-price-group">' + esc(c.title) + '</div>';
+    list.forEach(s=>{
+      const cur = priceOf(s);
+      const dirty = Number(cur) !== Number(s.price);
+      html += '<div class="price-row ' + (dirty ? 'is-dirty' : '') + '" data-sid="' + esc(s.id) + '">'
+        + '<div>'
+        + '<div class="price-row__t">' + esc(s.title) + '</div>'
+        + '<div class="price-row__base">الأصل ' + money(s.price) + ' • ' + esc(s.time) + '</div>'
+        + '</div>'
+        + '<input class="price-row__input" type="number" inputmode="decimal" min="0" step="0.5"'
+        + ' value="' + cur + '" data-price-for="' + esc(s.id) + '" aria-label="سعر ' + esc(s.title) + '">'
+        + '<button class="price-row__save" type="button" data-save-price="' + esc(s.id) + '">حفظ</button>'
+        + '</div>';
+    });
+  });
+  box.innerHTML = html;
+
+  $$('#admPrices [data-price-for]').forEach(inp=>{
+    inp.addEventListener('input', ()=>{
+      const base = Number((getService(inp.dataset.priceFor)||{}).price);
+      state.pricesDirty = true;
+      const row = inp.closest('.price-row');
+      if(row) row.classList.toggle('is-dirty', Number(inp.value) !== base);
+    });
+  });
+  $$('#admPrices [data-save-price]').forEach(b=>{
+    b.addEventListener('click', ()=>savePriceRow(b.dataset.savePrice));
+  });
+}
+
+async function savePriceRow(id){
+  const inp = document.querySelector('#admPrices [data-price-for="' + id + '"]');
+  if(!inp) return;
+  const val = Number(inp.value);
+  if(!isFinite(val) || val < 0){ toast('أدخل سعراً صحيحاً','err'); return; }
+  const prices = Object.assign({}, state.prices);
+  prices[id] = val;
+  const res = await savePricesToCloud(prices);
+  state.pricesDirty = false;
+  toast(res.ok ? 'تم تحديث السعر ✓' : 'حُفظ محلياً — تعذّرت مزامنة Firestore', res.ok ? 'ok' : 'err');
+  renderAdminPrices();
+}
+
+async function saveAllPrices(){
+  const prices = Object.assign({}, state.prices);
+  let changed = 0;
+  $$('#admPrices [data-price-for]').forEach(inp=>{
+    const id = inp.dataset.priceFor;
+    const val = Number(inp.value);
+    if(!isFinite(val) || val < 0) return;
+    const base = Number((getService(id)||{}).price);
+    if(Number(val) === base) delete prices[id];
+    else prices[id] = val;
+    changed++;
+  });
+  if(!changed){ toast('لا توجد أسعار لتعديلها','err'); return; }
+  const res = await savePricesToCloud(prices);
+  state.pricesDirty = false;
+  toast(res.ok ? 'تم حفظ الأسعار ونشرها على الموقع ✓' : 'حُفظت محلياً — تعذّرت المزامنة', res.ok ? 'ok' : 'err');
+  renderAdminPrices();
+}
+
+async function resetPrices(){
+  if(!confirm('استعادة جميع الخدمات إلى الأسعار الأصلية؟')) return;
+  const res = await savePricesToCloud({});
+  state.pricesDirty = false;
+  toast(res.ok ? 'تمت استعادة الأسعار الأصلية ✓' : 'تمت الاستعادة محلياً', res.ok ? 'ok' : 'err');
+  renderAdminPrices();
+}
+
 function bindAdmin(){
+  $$('#admTabs .adm-tab').forEach(t=>{
+    t.addEventListener('click', ()=>switchAdminPanel(t.dataset.panel));
+  });
+  $('#pricesSaveAll').addEventListener('click', saveAllPrices);
+  $('#pricesReset').addEventListener('click', resetPrices);
   $('#admBack').addEventListener('click', ()=>{ navigate('services'); });
   $('#admLock').addEventListener('click', ()=>{
     adminUnlocked = false;
@@ -1363,6 +1714,11 @@ function init(){
   $('#omPromo').addEventListener('keydown', e=>{ if(e.key==='Enter'){ e.preventDefault(); applyPromo(); } });
   $('#omSubmit').addEventListener('click', submitOrder);
 
+  // طلب خدمة مخصصة
+  $('#heroCustomBtn').addEventListener('click', openCustomModal);
+  $('#customOpenBtn').addEventListener('click', openCustomModal);
+  $('#cmSubmit').addEventListener('click', submitCustomRequest);
+
   // تتبّع
   $('#trackForm').addEventListener('submit', e=>{
     e.preventDefault();
@@ -1390,8 +1746,9 @@ function init(){
   // لوحة الإدارة
   bindAdmin();
 
-  // استرجاع الطلبات المحفوظة محلياً
+  // استرجاع الطلبات والأسعار المحفوظة محلياً
   state.orders = loadLocalOrders();
+  state.prices = loadLocalPrices();
 
   /* نقطة وصول للتشخيص من وحدة تحكم المتصفح */
   window.INJAZ = { state, initFirebase, saveOrderToCloud, updateOrderInCloud };
@@ -1407,6 +1764,8 @@ function init(){
   /* تهيئة Firebase — تُحمَّل كوحدة مستقلة حتى لا يتعطّل التطبيق دون اتصال */
   initFirebase().then(fb=>{
     updateSyncBadge();
+    /* الأسعار تُقرأ للجميع — مستند واحد صغير */
+    if(fb) subscribePrices();
     /* لا نقرأ كل الطلبات إلا داخل لوحة الإدارة */
     if(fb && state.route === 'amal') subscribeAdminOrders();
   });

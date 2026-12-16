@@ -604,3 +604,114 @@ textarea.input{resize:vertical;min-height:84px;line-height:1.7}
 .adm-sync[data-state="online"]{color:#6EE7B7;border-color:rgba(52,211,153,.35);background:rgba(52,211,153,.1)}
 .adm-sync[data-state="connecting"]{color:#FCD34D;border-color:rgba(251,191,36,.3);background:rgba(251,191,36,.08)}
 .adm-sync[data-state="local"]{color:#FCD34D;border-color:rgba(251,191,36,.3);background:rgba(251,191,36,.08)}
+/* =============================================================
+   Update: university-wide hero + custom request + price editor
+   ============================================================= */
+
+/* ---------- Hero: majors strip ---------- */
+.hero__majors{
+  list-style:none;margin:18px 0 0;padding:0;display:flex;flex-wrap:wrap;gap:7px;
+}
+.hero__majors li{
+  font-size:.78rem;font-weight:600;padding:5px 12px;border-radius:99px;
+  background:rgba(212,175,55,.09);border:1px solid rgba(212,175,55,.22);color:var(--gold-100);
+}
+.hero__cta{margin-top:18px;width:100%}
+
+/* ---------- Custom service banner ---------- */
+.custom-banner{
+  position:relative;display:grid;grid-template-columns:auto 1fr;gap:12px 14px;
+  align-items:center;margin-top:18px;padding:18px;border-radius:var(--r-lg);
+  background:linear-gradient(135deg,rgba(212,175,55,.16),rgba(9,41,24,.92) 58%);
+  border:1px solid var(--gold-border-strong);
+  box-shadow:0 10px 34px -16px rgba(212,175,55,.5),var(--shadow-1);
+  overflow:hidden;
+}
+.custom-banner::before{
+  content:"";position:absolute;inset-block-start:0;inset-inline:0;height:2px;
+  background:linear-gradient(90deg,transparent,var(--gold),transparent);
+}
+.custom-banner__ico{
+  width:46px;height:46px;border-radius:14px;display:grid;place-items:center;
+  font-size:1.3rem;color:var(--emerald-900);background:var(--grad-gold);
+  box-shadow:var(--shadow-gold);
+}
+.custom-banner__txt{min-width:0}
+.custom-banner__title{
+  font-family:var(--font-head);font-weight:900;font-size:1.02rem;line-height:1.45;color:var(--gold-100);
+}
+.custom-banner__desc{font-size:.84rem;color:var(--sage);opacity:.8;margin-top:4px}
+.custom-banner .btn{grid-column:1/-1;width:100%}
+@media(min-width:560px){
+  .custom-banner{grid-template-columns:auto 1fr auto}
+  .custom-banner .btn{grid-column:auto;width:auto;white-space:nowrap}
+}
+
+/* ---------- Custom modal price badge ---------- */
+.cm-badge{
+  display:flex;align-items:center;gap:12px;flex-wrap:wrap;
+  padding:14px 16px;border-radius:var(--r-md);margin-bottom:18px;
+  background:linear-gradient(135deg,rgba(212,175,55,.18),rgba(212,175,55,.06));
+  border:1px dashed var(--gold-border-strong);
+}
+.cm-badge__label{
+  font-family:var(--font-head);font-size:.78rem;font-weight:800;color:var(--emerald-900);
+  background:var(--grad-gold);padding:4px 12px;border-radius:99px;
+}
+.cm-badge__value{
+  font-family:var(--font-head);font-size:.98rem;font-weight:800;color:var(--gold-100);
+}
+
+/* ---------- Admin tabs ---------- */
+.adm-tabs{
+  display:flex;gap:8px;overflow-x:auto;padding:2px 2px 14px;scrollbar-width:none;
+}
+.adm-tabs::-webkit-scrollbar{display:none}
+.adm-tab{
+  flex:0 0 auto;padding:10px 16px;border-radius:99px;
+  font-family:var(--font-head);font-weight:700;font-size:.88rem;white-space:nowrap;
+  background:rgba(13,51,34,.85);color:var(--sage);border:1px solid rgba(212,175,55,.2);
+  transition:all .22s var(--ease);
+}
+.adm-tab:hover{border-color:var(--gold-border-strong);color:var(--off-white)}
+.adm-tab.is-active{background:var(--grad-gold);color:var(--emerald-900);border-color:transparent;box-shadow:var(--shadow-gold)}
+.adm-panel{animation:fadeUp .3s var(--ease)}
+
+/* ---------- Admin price editor ---------- */
+.adm-card__hint{
+  font-size:.83rem;color:var(--sage);opacity:.75;margin-bottom:14px;line-height:1.8;
+}
+.adm-card__hint code{
+  font-family:ui-monospace,Menlo,monospace;color:var(--gold);background:rgba(212,175,55,.12);
+  padding:1px 6px;border-radius:6px;
+}
+.adm-price-actions{margin-top:0;margin-bottom:16px}
+.adm-prices{display:grid;gap:9px}
+.adm-price-group{
+  margin-top:8px;font-family:var(--font-head);font-size:.8rem;font-weight:800;
+  color:var(--gold);letter-spacing:.04em;
+}
+.price-row{
+  display:grid;grid-template-columns:1fr 96px auto;gap:10px;align-items:center;
+  padding:11px 13px;border-radius:var(--r-md);
+  background:rgba(3,17,11,.45);border:1px solid rgba(255,255,255,.06);
+}
+.price-row__t{font-size:.9rem;font-weight:600;line-height:1.5}
+.price-row__base{font-size:.74rem;color:var(--sage);opacity:.6}
+.price-row__input{
+  width:100%;padding:9px 11px;border-radius:var(--r-sm);text-align:center;
+  font-family:var(--font-head);font-weight:800;font-size:.95rem;
+  background:rgba(3,17,11,.6);border:1px solid rgba(212,175,55,.28);color:var(--gold-100);
+}
+.price-row__input:focus{outline:none;border-color:var(--gold);box-shadow:0 0 0 3px rgba(212,175,55,.14)}
+.price-row__save{
+  padding:8px 12px;border-radius:var(--r-sm);font-family:var(--font-head);font-weight:700;font-size:.8rem;
+  background:rgba(212,175,55,.12);border:1px solid var(--gold-border);color:var(--gold-100);white-space:nowrap;
+}
+.price-row__save:hover{background:rgba(212,175,55,.22)}
+.price-row.is-dirty{border-color:var(--gold-border-strong);background:rgba(212,175,55,.07)}
+.adm-sync--mini{padding:4px 11px;font-size:.72rem}
+/* ---------- Category chip (All view) + custom-request tweaks ---------- */
+.chip--cat{background:rgba(107,133,82,.3);border-color:rgba(107,133,82,.42);color:#D7E6C4}
+.cm-badge--center{justify-content:center;text-align:center}
+.success__icon--gold{background:rgba(212,175,55,.14);border-color:rgba(212,175,55,.4);color:var(--gold)}
