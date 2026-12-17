@@ -1007,35 +1007,70 @@ function hideUploadProgress(prefix){
   }
 }
 
-/* إرسال المرفقات مباشرة إلى تيليغرام عبر sendDocument */
+/* إرسال المرفقات مباشرة إلى تيليغرام عبر sendDocument / sendPhoto */
 async function sendFilesToTelegram(order, files, onProgress){
-  const result = { sent:0, failed:0, skipped:true, reason:'none' };
+  const result = { sent:0, failed:0, skipped:true, reason:'none', errors:[] };
   if(!files || !files.length) return result;
+
   const token = CONFIG_STATE.telegramToken;
-  const chat  = CONFIG_STATE.telegramChatId;
-  if(!token || !chat || token === 'YOUR_BOT_TOKEN' || chat === 'YOUR_CHAT_ID'){
+  const chatId = CONFIG_STATE.telegramChatId;
+  if(!token || !chatId || token === 'YOUR_BOT_TOKEN' || chatId === 'YOUR_CHAT_ID'){
     result.reason = 'not-configured';
     return result;
   }
   result.skipped = false;
-  const caption = '📎 مرفق تابع للطلب رقم: #' + order.id + ' (' + order.name + ')';
-  const url = 'https://api.telegram.org/bot' + token + '/sendDocument';
+
+  const caption = '📎 مرفق للطلب رقم: #' + order.id;
+  const apiBase = 'https://api.telegram.org/bot' + token;
 
   for(let i = 0; i < files.length; i++){
     if(onProgress) onProgress(i + 1, files.length, files[i].name);
-    try{
-      const fd = new FormData();
-      fd.append('document', files[i], files[i].name);
-      fd.append('caption', caption);
-      const res = await fetch(url, { method:'POST', body: fd });
-      const data = await res.json().catch(() => null);
-      if(data && data.ok) result.sent++;
-      else result.failed++;
-    }catch(e){
-      result.failed++;
-      console.warn('[INJAZ] تعذّر إرسال المرفق ' + files[i].name, e);
+    const file = files[i];
+    const isImage = String(file.type || '').startsWith('image/');
+
+    /* الصور: sendPhoto أولاً ثم sendDocument كبديل — وبقية الملفات: sendDocument */
+    const attempts = isImage
+      ? [{ url: apiBase + '/sendPhoto', field:'photo' },
+         { url: apiBase + '/sendDocument', field:'document' }]
+      : [{ url: apiBase + '/sendDocument', field:'document' }];
+
+    let uploaded = false;
+    let lastError = '';
+
+    for(const attempt of attempts){
+      try{
+        const formData = new FormData();
+        formData.append('chat_id', chatId);
+        formData.append(attempt.field, file, file.name);
+        formData.append('caption', caption);
+
+        /* لا نضبط headers — المتصفح يضبط multipart/form-data مع الحد الفاصل */
+        const response = await fetch(attempt.url, { method:'POST', body: formData });
+        const resData = await response.json().catch(()=> null);
+
+        if(resData && resData.ok){
+          uploaded = true;
+          break;
+        }
+
+        lastError = (resData && resData.description) || ('HTTP ' + response.status);
+        console.warn('[INJAZ] فشل ' + attempt.field + ' للملف ' + file.name + ': ' + lastError);
+        if(attempt === attempts[attempts.length - 1]){
+          alert('خطأ في رفع المرفق: ' + lastError);
+        }
+      }catch(e){
+        lastError = String((e && e.message) || e);
+        console.warn('[INJAZ] استثناء أثناء رفع ' + file.name + ': ' + lastError);
+        if(attempt === attempts[attempts.length - 1]){
+          alert('خطأ في رفع المرفق: ' + lastError);
+        }
+      }
     }
+
+    if(uploaded) result.sent++;
+    else { result.failed++; result.errors.push(file.name + ' — ' + lastError); }
   }
+
   return result;
 }
 
