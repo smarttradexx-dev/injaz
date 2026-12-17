@@ -404,6 +404,7 @@
 <div class="modal" id="orderModal" hidden>
   <div class="modal__backdrop" data-close="1"></div>
   <div class="modal__panel" role="dialog" aria-modal="true" aria-labelledby="omTitle">
+    <div class="modal__view" id="omView">
     <header class="modal__head">
       <div>
         <h3 class="modal__title" id="omTitle">طلب خدمة</h3>
@@ -459,9 +460,26 @@
           <textarea class="input" id="omDetails" rows="3" placeholder="اشرح باختصار المطلوب، عدد المواد أو الصفحات، وال相关信息 المهمة..."></textarea>
         </label>
       </fieldset>
+      <!-- ===== إرفاق المرفقات ===== -->
+      <fieldset class="om-sec">
+        <legend class="om-sec__title">المرفقات</legend>
+        <div class="dropzone" id="omDropzone" tabindex="0" role="button"
+             aria-label="إرفاق صور أو ملفات — اختر أو اسحب الملفات هنا">
+          <input class="dropzone__input" id="omFiles" type="file" multiple
+                 accept="image/*,.pdf,.doc,.docx,.zip,.txt">
+          <span class="dropzone__ico" aria-hidden="true">📎</span>
+          <span class="dropzone__txt">
+            <b>إرفاق صور أو ملفات (صور النوطة، مسألة، PDF، Word) - اختياري</b>
+            <span class="dropzone__hint">اضغط للاختيار أو اسحب الملفات هنا — حتى 20 ميغابايت للملف الواحد</span>
+          </span>
+        </div>
+        <ul class="file-list" id="omFileList" hidden></ul>
+      </fieldset>
+
     </div>
 
     <footer class="modal__foot">
+      <p class="upload-progress" id="omProgress" hidden></p>
       <div class="total-box">
         <span class="total-box__label">الإجمالي المستحق</span>
         <strong class="total-box__value" id="omTotal">$0</strong>
@@ -469,6 +487,8 @@
       </div>
       <button class="btn btn--gold btn--block" id="omSubmit" type="button">تأكيد الطلب</button>
     </footer>
+    </div>
+    <div class="modal__view" id="omSuccess" hidden></div>
   </div>
 </div>
 
@@ -476,6 +496,7 @@
 <div class="modal" id="customModal" hidden>
   <div class="modal__backdrop" data-close="1"></div>
   <div class="modal__panel" role="dialog" aria-modal="true" aria-labelledby="cmTitle">
+    <div class="modal__view" id="cmView">
     <header class="modal__head">
       <div>
         <h3 class="modal__title" id="cmTitle">طلب خدمة مخصصة</h3>
@@ -515,12 +536,28 @@
         <span class="field__label">اشرح المطلوب باختصار</span>
         <textarea class="input" id="cmDetails" rows="4" placeholder="سنتم التواصل معك فوراً للاتفاق على السعر والتفاصيل"></textarea>
       </label>
+      <!-- ===== إرفاق المرفقات ===== -->
+      <div class="dropzone" id="cmDropzone" tabindex="0" role="button"
+           aria-label="إرفاق صور أو ملفات — اختر أو اسحب الملفات هنا">
+        <input class="dropzone__input" id="cmFiles" type="file" multiple
+               accept="image/*,.pdf,.doc,.docx,.zip,.txt">
+        <span class="dropzone__ico" aria-hidden="true">📎</span>
+        <span class="dropzone__txt">
+          <b>إرفاق صور أو ملفات (صور النوطة، مسألة، PDF، Word) - اختياري</b>
+          <span class="dropzone__hint">اضغط للاختيار أو اسحب الملفات هنا — حتى 20 ميغابايت للملف الواحد</span>
+        </span>
+      </div>
+      <ul class="file-list" id="cmFileList" hidden></ul>
+
       <p class="om-promo-msg" id="cmPromoMsg"></p>
     </div>
 
     <footer class="modal__foot">
+      <p class="upload-progress" id="cmProgress" hidden></p>
       <button class="btn btn--gold btn--block" id="cmSubmit" type="button">إرسال طلب الخدمة المخصصة</button>
     </footer>
+    </div>
+    <div class="modal__view" id="cmSuccess" hidden></div>
   </div>
 </div>
 

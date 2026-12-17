@@ -296,6 +296,10 @@ function firestorePayload(order, isNew){
     paymentLabel: order.paymentLabel,
     status: order.status,
     statusNote: order.statusNote || '',
+    attachmentsCount: order.attachmentsCount || 0,
+    attachments: (order.attachments || []).map(a => ({
+      name: a.name || '', size: Number(a.size) || 0, type: a.type || ''
+    })),
     history: order.history || [],
     updatedAt: fb ? fb.serverTimestamp() : null
   };
@@ -608,6 +612,7 @@ function renderServices(){
 function openOrderModal(serviceId){
   const svc = getService(serviceId);
   if(!svc) return;
+  showModalView('om', 'form');
   state.order = { service: svc, addons:new Set(), promo:null };
   const cat = getCategory(svc.cat);
 
@@ -722,9 +727,13 @@ async function submitOrder(){
   const payment = $('#omPay').value;
   const payLabel = payment === 'sham' ? 'شام كاش (Sham Cash)' : 'حوالة محلية — الهرم / الفؤاد';
 
+  const files = (attachments.om || []).slice();
+
   const order = {
     id: generateOrderId(orders),
     createdAt: nowISO(),
+    attachmentsCount: files.length,
+    attachments: files.map(f => ({ name:f.name, size:f.size, type:f.type })),
     serviceId: svc.id,
     serviceTitle: svc.title,
     categoryId: svc.cat,
@@ -748,20 +757,28 @@ async function submitOrder(){
   orders.unshift(order);
   setOrders(orders);
 
-  /* إشعار تيليغرام + مزامنة Firestore بالتوازي */
-  const [sent, cloud] = await Promise.all([
-    sendToTelegram(order),
-    saveOrderToCloud(order)
-  ]);
+  /* 1) حفظ الطلب على Firestore — 2) رسالة تيليغرام — 3) إرفاق الملفات */
+  showUploadProgress('om', files.length
+    ? 'جاري رفع المرفقات وإرسال الطلب... 0/' + files.length
+    : 'جاري إرسال الطلب...');
+  const cloud = await saveOrderToCloud(order);
+  const sent  = await sendToTelegram(order);
+  const filesResult = files.length
+    ? await sendFilesToTelegram(order, files,
+        (i,total) => showUploadProgress('om','جاري رفع المرفقات وإرسال الطلب... ' + i + '/' + total))
+    : { sent:0, failed:0, skipped:true, reason:'none' };
+  hideUploadProgress('om');
 
-  showSuccess(order, sent, cloud);
+  showSuccess(order, sent, cloud, filesResult);
+  attachments.om = [];
+  renderFileList('om');
   renderMyOrders();
 }
 
-function showSuccess(order, sent, cloud){
+function showSuccess(order, sent, cloud, files){
   const user = CONFIG_STATE.telegramUsername || CONFIG.TELEGRAM_USERNAME;
   const modal = $('#orderModal');
-  const panel = $('.modal__panel', modal);
+  const panel = $('#omSuccess');
   panel.innerHTML = `
     <div class="modal__body">
       <div class="success">
@@ -781,6 +798,9 @@ function showSuccess(order, sent, cloud){
         ${cloud && cloud.ok
           ? '<p class="success__sub" style="color:var(--ok)">✔ تمت مزامنة الطلب مع قاعدة بيانات Firestore.</p>'
           : '<p class="success__sub" style="opacity:.6">ℹ︎ حُفظ الطلب على هذا الجهاز — ستتم المزامنة تلقائياً عند توفّر الاتصال.</p>'}
+        ${files && files.sent > 0 ? '<p class="success__sub" style="color:var(--ok)">✔ تم إرسال ' + files.sent + ' مرفق إلى تيليغرام.</p>' : ''}
+        ${files && files.failed > 0 ? '<p class="success__sub" style="color:var(--warn)">⚠︎ تعذّر إرسال ' + files.failed + ' مرفق — الطلب مُسجّل بنجاح وسيتواصل معك تيليغرام.</p>' : ''}
+        ${files && files.skipped && files.reason === 'not-configured' ? '<p class="success__sub" style="opacity:.6">ℹ︎ لم تُرفع المرفقات — لم يُضبط بوت تيليغرام بعد.</p>' : ''}
         <div class="success__actions">
           <button class="btn btn--ghost" type="button" id="copyOrderId">📋 نسخ رقم الطلب</button>
           <a class="btn btn--gold" href="https://t.me/${esc(String(user).replace(/^@/,''))}"
@@ -789,6 +809,7 @@ function showSuccess(order, sent, cloud){
         </div>
       </div>
     </div>`;
+  showModalView('om', 'success');
 
   const copyBtn = $('#copyOrderId');
   if(copyBtn) copyBtn.addEventListener('click', async ()=>{
@@ -838,7 +859,7 @@ async function sendToTelegram(order){
     return { sent:false, reason:'not-configured' };
   }
   const text = order.orderType === 'custom' ? buildCustomTelegramMessage(order) : buildTelegramMessage(order);
-  const url = 'https://api.telegram.org/bot' + encodeURIComponent(token) + '/sendMessage?chat_id=' +
+  const url = 'https://api.telegram.org/bot' + token + '/sendMessage?chat_id=' +
               encodeURIComponent(chat) + '&parse_mode=HTML&text=' + encodeURIComponent(text);
   const ctl = new AbortController();
   const timer = setTimeout(()=>ctl.abort(), 8000);
@@ -855,9 +876,174 @@ async function sendToTelegram(order){
 
 
 /* ===============================================================
+   8.3) التبديل بين نموذج الطلب وبطاقة التأكيد
+   ---------------------------------------------------------------
+   تبقى النماذج في مكانها (مع كل مستمعيها) ونخفيها فقط عند التأكيد،   فيمكن للطالب إرسال أكثر من طلب دون إعادة تحميل الصفحة. */
+function showModalView(prefix, mode){
+  const form = document.getElementById(prefix === 'cm' ? 'cmView' : 'omView');
+  const succ = document.getElementById(prefix === 'cm' ? 'cmSuccess' : 'omSuccess');
+  if(form) form.hidden = (mode !== 'form');
+  if(succ){
+    succ.hidden = (mode !== 'success');
+    if(mode === 'form') succ.innerHTML = '';
+  }
+}
+
+/* ===============================================================
+   8.4) المرفقات — اختيار الملفات وإرسالها مباشرة إلى تيليغرام
+   =============================================================== */
+const MAX_FILE_MB = 20;
+
+/* الملفات المختارة لكل نموذج: { om: طلب قياسي , cm: طلب مخصص } */
+const attachments = { om:[], cm:[] };
+
+const fileSizeLabel = (bytes) => {
+  const b = Number(bytes) || 0;
+  if(b < 1024) return b + ' B';
+  if(b < 1048576) return (b/1024).toFixed(1) + ' KB';
+  return (b/1048576).toFixed(2) + ' MB';
+};
+
+const fileIcon = (type, name) => {
+  const t = String(type||'');
+  const n = String(name||'').toLowerCase();
+  if(t.startsWith('image/')) return '🖼️';
+  if(t === 'application/pdf' || n.endsWith('.pdf')) return '📕';
+  if(t.includes('word') || n.endsWith('.doc') || n.endsWith('.docx')) return '📘';
+  if(t.includes('zip') || n.endsWith('.zip')) return '🗜️';
+  return '📄';
+};
+
+const shortFileName = (name) => {
+  const n = String(name||'');
+  return n.length > 40 ? n.slice(0, 22) + '…' + n.slice(-14) : n;
+};
+
+/* رسم قائمة الملفات المختارة */
+function renderFileList(prefix){
+  const box = document.getElementById(prefix + 'FileList');
+  if(!box) return;
+  const list = attachments[prefix] || [];
+  if(!list.length){ box.innerHTML = ''; box.hidden = true; return; }
+  box.hidden = false;
+  box.innerHTML = list.map((f,i)=>{
+    return '<li class="file-item">'
+      + '<span class="file-item__ico" aria-hidden="true">' + fileIcon(f.type, f.name) + '</span>'
+      + '<span class="file-item__meta">'
+      + '<span class="file-item__name" title="' + esc(f.name) + '">' + esc(shortFileName(f.name)) + '</span>'
+      + '<span class="file-item__size">' + fileSizeLabel(f.size) + '</span>'
+      + '</span>'
+      + '<button class="file-item__del" type="button" data-remove-file="' + prefix + ':' + i + '" aria-label="إزالة الملف">✕</button>'
+      + '</li>';
+  }).join('');
+}
+
+/* ربط منطقة السحب والإفلات */
+function bindDropzone(prefix){
+  const dz = document.getElementById(prefix + 'Dropzone');
+  const input = document.getElementById(prefix + 'Files');
+  const list = document.getElementById(prefix + 'FileList');
+  if(!dz || !input) return;
+
+  const addFiles = (fileList) => {
+    const incoming = Array.from(fileList || []);
+    const accepted = [];
+    incoming.forEach(f => {
+      if(f.size > MAX_FILE_MB * 1024 * 1024){
+        toast('«' + shortFileName(f.name) + '» يتجاوز 20 ميغابايت — تم تجاهله','err');
+        return;
+      }
+      accepted.push(f);
+    });
+    attachments[prefix] = (attachments[prefix] || []).concat(accepted);
+    renderFileList(prefix);
+    if(accepted.length) toast('تمت إضافة ' + accepted.length + ' ملف','ok');
+  };
+
+  input.addEventListener('change', e => { addFiles(e.target.files); input.value = ''; });
+
+  dz.addEventListener('click', () => input.click());
+  dz.addEventListener('keydown', e => {
+    if(e.key === 'Enter' || e.key === ' '){ e.preventDefault(); input.click(); }
+  });
+  ['dragenter','dragover'].forEach(ev => dz.addEventListener(ev, e => {
+    e.preventDefault(); e.stopPropagation(); dz.classList.add('is-drag');
+  }));
+  ['dragleave','drop'].forEach(ev => dz.addEventListener(ev, e => {
+    e.preventDefault(); e.stopPropagation(); dz.classList.remove('is-drag');
+  }));
+  dz.addEventListener('drop', e => {
+    if(e.dataTransfer && e.dataTransfer.files) addFiles(e.dataTransfer.files);
+  });
+
+  if(list){
+    list.addEventListener('click', e => {
+      const btn = e.target.closest('[data-remove-file]');
+      if(!btn) return;
+      const parts = String(btn.dataset.removeFile || '').split(':');
+      const p = parts[0], idx = Number(parts[1]);
+      if(!attachments[p]) return;
+      attachments[p].splice(idx, 1);
+      renderFileList(p);
+    });
+  }
+}
+
+/* مؤشّر تقدّم الرفع */
+function showUploadProgress(prefix, text){
+  const el = document.getElementById(prefix + 'Progress');
+  if(el){ el.hidden = false; el.textContent = text; }
+  const btn = document.getElementById(prefix + 'Submit');
+  if(btn && !btn.dataset.label) btn.dataset.label = btn.textContent;
+  if(btn){ btn.disabled = true; btn.textContent = 'جارٍ الإرسال…'; }
+}
+function hideUploadProgress(prefix){
+  const el = document.getElementById(prefix + 'Progress');
+  if(el){ el.hidden = true; el.textContent = ''; }
+  const btn = document.getElementById(prefix + 'Submit');
+  if(btn){
+    btn.disabled = false;
+    if(btn.dataset.label) btn.textContent = btn.dataset.label;
+  }
+}
+
+/* إرسال المرفقات مباشرة إلى تيليغرام عبر sendDocument */
+async function sendFilesToTelegram(order, files, onProgress){
+  const result = { sent:0, failed:0, skipped:true, reason:'none' };
+  if(!files || !files.length) return result;
+  const token = CONFIG_STATE.telegramToken;
+  const chat  = CONFIG_STATE.telegramChatId;
+  if(!token || !chat || token === 'YOUR_BOT_TOKEN' || chat === 'YOUR_CHAT_ID'){
+    result.reason = 'not-configured';
+    return result;
+  }
+  result.skipped = false;
+  const caption = '📎 مرفق تابع للطلب رقم: #' + order.id + ' (' + order.name + ')';
+  const url = 'https://api.telegram.org/bot' + token + '/sendDocument';
+
+  for(let i = 0; i < files.length; i++){
+    if(onProgress) onProgress(i + 1, files.length, files[i].name);
+    try{
+      const fd = new FormData();
+      fd.append('document', files[i], files[i].name);
+      fd.append('caption', caption);
+      const res = await fetch(url, { method:'POST', body: fd });
+      const data = await res.json().catch(() => null);
+      if(data && data.ok) result.sent++;
+      else result.failed++;
+    }catch(e){
+      result.failed++;
+      console.warn('[INJAZ] تعذّر إرسال المرفق ' + files[i].name, e);
+    }
+  }
+  return result;
+}
+
+/* ===============================================================
    8.5) طلب خدمة مخصصة (تفاوض مباشر عبر تيليغرام)
    =============================================================== */
 function openCustomModal(){
+  showModalView('cm', 'form');
   $('#cmName').value = '';
   $('#cmMajor').value = '';
   $('#cmTg').value = '';
@@ -919,10 +1105,14 @@ async function submitCustomRequest(){
   }
 
   const orders = getOrders();
+  const files = (attachments.cm || []).slice();
+
   const order = {
     id: generateOrderId(orders),
     createdAt: nowISO(),
     orderType: 'custom',
+    attachmentsCount: files.length,
+    attachments: files.map(f => ({ name:f.name, size:f.size, type:f.type })),
     serviceId: 'custom',
     serviceTitle: 'خدمة مخصصة (تفاوض)',
     serviceName: 'خدمة مخصصة (تفاوض)',
@@ -951,19 +1141,28 @@ async function submitCustomRequest(){
   orders.unshift(order);
   setOrders(orders);
 
-  const [sent, cloud] = await Promise.all([
-    sendToTelegram(order),
-    saveOrderToCloud(order)
-  ]);
+  /* 1) حفظ الطلب على Firestore — 2) رسالة تيليغرام — 3) إرفاق الملفات */
+  showUploadProgress('cm', files.length
+    ? 'جاري رفع المرفقات وإرسال الطلب... 0/' + files.length
+    : 'جاري إرسال الطلب...');
+  const cloud = await saveOrderToCloud(order);
+  const sent  = await sendToTelegram(order);
+  const filesResult = files.length
+    ? await sendFilesToTelegram(order, files,
+        (i,total) => showUploadProgress('cm','جاري رفع المرفقات وإرسال الطلب... ' + i + '/' + total))
+    : { sent:0, failed:0, skipped:true, reason:'none' };
+  hideUploadProgress('cm');
 
-  showCustomSuccess(order, sent, cloud);
+  showCustomSuccess(order, sent, cloud, filesResult);
+  attachments.cm = [];
+  renderFileList('cm');
   renderMyOrders();
 }
 
-function showCustomSuccess(order, sent, cloud){
+function showCustomSuccess(order, sent, cloud, files){
   const user = CONFIG_STATE.telegramUsername || CONFIG.TELEGRAM_USERNAME;
   const modal = $('#customModal');
-  const panel = $('.modal__panel', modal);
+  const panel = $('#cmSuccess');
   panel.innerHTML = `
     <div class="modal__body">
       <div class="success">
@@ -983,6 +1182,9 @@ function showCustomSuccess(order, sent, cloud){
         ${cloud && cloud.ok
           ? '<p class="success__sub" style="color:var(--ok)">✔ تمت مزامنة الطلب مع قاعدة بيانات Firestore.</p>'
           : '<p class="success__sub" style="opacity:.6">ℹ︎ حُفظ الطلب على هذا الجهاز — ستتم المزامنة تلقائياً عند توفّر الاتصال.</p>'}
+        ${files && files.sent > 0 ? '<p class="success__sub" style="color:var(--ok)">✔ تم إرسال ' + files.sent + ' مرفق إلى تيليغرام.</p>' : ''}
+        ${files && files.failed > 0 ? '<p class="success__sub" style="color:var(--warn)">⚠︎ تعذّر إرسال ' + files.failed + ' مرفق — الطلب مُسجّل بنجاح وسيتواصل معك تيليغرام.</p>' : ''}
+        ${files && files.skipped && files.reason === 'not-configured' ? '<p class="success__sub" style="opacity:.6">ℹ︎ لم تُرفع المرفقات — لم يُضبط بوت تيليغرام بعد.</p>' : ''}
         <div class="success__actions">
           <a class="btn btn--gold" href="https://t.me/${esc(String(user).replace(/^@/,''))}"
              target="_blank" rel="noopener">افتح محادثة تيليغرام الآن لتأكيد التفاصيل</a>
@@ -991,6 +1193,7 @@ function showCustomSuccess(order, sent, cloud){
         </div>
       </div>
     </div>`;
+  showModalView('cm', 'success');
 
   const copyBtn = $('#copyCustomId');
   if(copyBtn) copyBtn.addEventListener('click', async ()=>{
@@ -1713,6 +1916,10 @@ function init(){
   $('#omPromoApply').addEventListener('click', applyPromo);
   $('#omPromo').addEventListener('keydown', e=>{ if(e.key==='Enter'){ e.preventDefault(); applyPromo(); } });
   $('#omSubmit').addEventListener('click', submitOrder);
+
+  // مناطق إرفاق الملفات (سحب وإفلات)
+  bindDropzone('om');
+  bindDropzone('cm');
 
   // طلب خدمة مخصصة
   $('#heroCustomBtn').addEventListener('click', openCustomModal);
